@@ -16,3 +16,5 @@ coverage/
 # OS artifacts
 .DS_Store
 .vercel/
+.vercel
+.env*
