@@ -10,6 +10,33 @@ Scope: information architecture, user flows, screen inventory, uncertainty and p
 4. **Inspection never looks like execution.** The one simulation is framed, labeled and disclaimed as a read-only annotation on every surface it touches.
 5. **Uncertainty is legible.** `UNCERTAIN` and per-arm infeasibility are first-class content, not small print.
 
+## 1a. Design language and signature moment
+
+**Register: dark-first data density.** The app renders in a pure-black trading-terminal register — `--background: oklch(0 0 0)` under `.dark` (the default), inherited from the dub `bg-default`-is-black token schema — layered with the Tremor dashboard vocabulary (KPI cards, CategoryBar, Tracker, delta badges, tabular numerals). Terminal austerity for the chrome; Tremor-grade dashboard grammar for the data. Light mode is the same token spine with light values and must pass WCAG AA, but every design decision is made dark-first.
+
+**Typography — the tabular-nums law.** Inter for UI text; a monospace face (`font-mono`) for every numeric value, **always with `tabular-nums`** — digits never shift width as values update. Numbers right-align, labels left-align, everywhere (hero, tables, tooltips, receipts). Deltas are badges with direction semantics (`success` up / `error` down / `warning` mixed / `neutral` informational) formatted through one `formatValue`/`formatDelta` util pair — raw numbers in data, formatting only at render. All figures are `text-emphasis`; descriptions `text-subtle`; helper text `text-muted` (the three-tier text scale, never raw gray classes).
+
+**Tokens.** The token spine is shadcn semantic OKLCH pairs (`background, card, popover, primary, secondary, muted, accent, destructive, border, input, ring, chart-1…chart-5`) declared in `:root`/`.dark` and exposed by `@theme inline` (SPEC-FE §1). Status grammar is typed, not improvised: verdict and gate statuses render as badges on 900-weight dark tints (dub status-badge recipe) — `success`/`warning`/`error`/`neutral` — with cal's discipline that `pass`/`caution`/`fail` are **enum-valued states of the receipt**, never ad-hoc color choices. The four arms hold fixed `chart-1…chart-4` series slots via one shared `ChartConfig`; chart series colors are per-instance scoped `--color-*` CSS vars, theme-switchable without JS. Hover is exactly one affordance — `hover:ring-4 hover:ring-border-subtle`; focus is `:focus-visible` with the emphasis border/ring.
+
+**Motion.** One easing (`cubic-bezier(0.16, 1, 0.3, 1)`), transform/opacity only, 2px-offset slide-fades for popovers and tooltips, blur-in for the verdict reveal, static fallbacks under `prefers-reduced-motion` (full conventions: SPEC-FE §1).
+
+**State matrix.** Every surface resolves to exactly one of six designed states; none is a spinner dead end or a color-only signal:
+
+| State | Visual grammar | Surfaces |
+|---|---|---|
+| Loading | Stage skeleton reserving the exact final box (`bg-muted/50`), stage name + last completed step + elapsed vs bounded deadline | pipeline, charts, tables |
+| Populated | The data-dense layout: hero, matrix, small multiples, Tracker | all data surfaces |
+| Empty (honest) | Reserved frame kept, `muted-foreground` copy, axes kept and tooltip dropped for insufficient series; `DISCOVERY_UNSUPPORTED` is this state for the demo path | charts, economics |
+| Typed failure (class ii) | Distinct actionable screen/`Alert`: gate, measured value vs threshold, next step; `warning`/`destructive` accent reserved for this class | §4 screen 4 |
+| UNCERTAIN / per-arm infeasible | **Neutral** grammar: `UNCERTAIN` occupies the verdict slot at full prominence (outlined badge, legend text inline); per-arm reasons render as explicit named `Badge`s inside the arm's row with their plain-language legend — a designed state, never an absence, never error-red | verdict, comparison |
+| Verdict expired | The stale-snapshot honesty pattern (cal's reserved-slot confirm-disable): a stale verdict disables follow-on actions and renders "verdict expired — re-verify" with a re-run control, instead of letting an old number be acted on | verdict, inspect |
+
+**Designed typed-failure states.** `UNCERTAIN`, the `REBALANCE_INFEASIBLE_*` pair, and `REWARD_VALUATION_UNSUPPORTED` each own a visual grammar (§5 legend + the state matrix above): neutral ink, named badge, plain-language sentence, and the structural consequence shown (arm removed, rewards line marked excluded, verdict withheld). None is ever rendered as an error wall, a toast, or a plausible number. `INSPECT_EXIT` is labeled **"inspection only — not a recommendation"** on every surface it touches and is visually fenced from the verdict (separate card, distinct header).
+
+**Signature moment — the verdict reveal.** The comparison view resolves into four arm cards side-by-side (small-multiple `AreaChart`s sharing one `ChartConfig`, chromatically locked per arm), and above them the verdict hero: a large `tabular-nums` net number with its delta badge, beneath which the **arithmetic provenance line traces in** — protocol-confirmed fees, modeled rewards, execution costs, then HODL and passive-LP baselines — each line citing its source, so the headline number is visibly *derived*, not asserted. The single inspect simulation then renders as a separate, labeled "inspection only" artifact beside the annotated action row: the reveal proves the arithmetic before it asks for trust.
+
+**References and license.** Design language adopted from verified reference studies (2026-12-04): Tremor Raw + shadcn charts data-dense dashboard language (`.long-tail-review/design-reference-data.md`), dub dark-first terminal register and interaction patterns (`design-reference-dub.md`), cal.com typed status and honesty patterns (`design-reference-cal.md`). License discipline: **dub is AGPL-3.0-or-later — its patterns and token *values* are adopted; no source is copied.** Tremor Raw (Apache-2.0) and shadcn/ui (MIT) files are copied in with attribution headers retained; Cal.com MIT-era patterns are re-implemented, never vendored; no Cal.com branding, fonts, or copy.
+
 ## 2. Information architecture
 
 ```

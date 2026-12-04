@@ -21,6 +21,12 @@ This repository currently contains the design-of-record specifications only. Imp
 
 Model identity: `lpverdict-orca-clmm-v1`.
 
+## Tech stack and design language
+
+**Stack (planned):** Next.js 15 (App Router, TypeScript strict) · shadcn/ui `new-york-v4` over Radix UI primitives · Tailwind CSS v4 with CSS-first `@theme inline` OKLCH semantic tokens and class dark mode · Recharts via the shadcn chart module · Tremor Raw dashboard components · zod shared BE↔FE schemas. Full contract: [`docs/SPEC-FE.md`](docs/SPEC-FE.md) §1; stack decision record: [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-12.
+
+**Design language:** dark-first pure-black trading-terminal register with data-dense dashboard grammar — tabular numerals everywhere, delta badges, per-arm small multiples sharing one chart config, Tracker coverage strips, and designed visual states for every typed failure (SPEC-UIUX §1a). Adopted from verified studies of **Tremor Raw** (Apache-2.0, components copied with attribution headers), **shadcn/ui** (MIT), **dub** (AGPL-3.0 — token values and patterns only, no source copied), and **cal.com** (MIT-era patterns, re-implemented).
+
 ## Not a planner, not a screener
 
 The Trading track's official idea #2 is an **LP position planner**: "For Raydium, Orca or Meteora pools, estimate fee income against impermanent loss from real volume and price history, and compare pools for the same pair." The track also disqualifies "a template, starter or Builder Kit recipe with a new skin and little else," with the Builder Kit example given as a screener with a decision log. Judges will pattern-match LPVerdict against both. The distinction is structural, not cosmetic:
