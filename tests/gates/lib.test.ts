@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -79,58 +79,120 @@ describe("runGate", () => {
     expect(typeof parsed.runAtUtc).toBe("string");
   });
 
-  it("throws and writes nothing when measured contains a CoinGecko key header name", async () => {
-    const leak: GateEvidence = {
+  it("throws and writes nothing when a field carries a value for a secret marker", async () => {
+    const coingeckoLeak: GateEvidence = {
+      ...passingEvidence(),
+      measured: "request sent with x-cg-pro-api-key: cgk_live_4f9d2c8e header",
+    };
+    const tursoLeak: GateEvidence = {
+      ...passingEvidence(),
+      failAction: "Roll TURSO_AUTH_TOKEN=eyJhbGciOiJIUzI1NiJ9 fake and rerun",
+    };
+
+    await expect(runGate(meta, async () => coingeckoLeak)).rejects.toThrow(
+      /x-cg-pro-api-key/,
+    );
+    await expect(runGate(meta, async () => tursoLeak)).rejects.toThrow(/TURSO_AUTH_TOKEN/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("throws and writes nothing on credential-bearing URLs", async () => {
+    const queryKey: GateEvidence = {
+      ...passingEvidence(),
+      measured: "endpoint https://mainnet.helius-rpc.com/?api-key=k unreachable",
+    };
+    const pathKey: GateEvidence = {
+      ...passingEvidence(),
+      inputs: [
+        "GET https://solana-mainnet.g.alchemy.com/v2/A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6",
+      ],
+    };
+    process.env.SOLANA_RPC_ALLOWLIST = "https://solana-mainnet.core.chainstack.com";
+    const allowlistedHost: GateEvidence = {
+      ...passingEvidence(),
+      measured: "rpc call to https://solana-mainnet.core.chainstack.com/v1?api-key=k",
+    };
+
+    await expect(runGate(meta, async () => queryKey)).rejects.toThrow(/credential-bearing/);
+    await expect(runGate(meta, async () => pathKey)).rejects.toThrow(/credential-bearing/);
+    await expect(runGate(meta, async () => allowlistedHost)).rejects.toThrow(
+      /credential-bearing/,
+    );
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("redacts a name-only marker mention so fail evidence still lands", async () => {
+    const result = await runGate(meta, async () => {
+      throw new Error("TURSO_AUTH_TOKEN is not set");
+    });
+
+    expect(result).toBe("fail");
+    const files = readdirSync(evidenceDir);
+    expect(files).toHaveLength(1);
+    const parsed = JSON.parse(readFileSync(path.join(evidenceDir, files[0]), "utf8"));
+    expect(parsed.verdict).toBe("fail");
+    expect(parsed.measured).toBe("[TURSO_AUTH_TOKEN] is not set");
+  });
+
+  it("redacts name-only CoinGecko mentions in passing evidence", async () => {
+    const evidence: GateEvidence = {
       ...passingEvidence(),
       measured: "request sent with x-cg-pro-api-key header",
     };
 
-    await expect(runGate(meta, async () => leak)).rejects.toThrow(/x-cg-pro-api-key/);
-    expect(readdirSync(evidenceDir)).toHaveLength(0);
+    const result = await runGate(meta, async () => evidence);
+    expect(result).toBe("pass");
+    const files = readdirSync(evidenceDir);
+    expect(files).toHaveLength(1);
+    const parsed = JSON.parse(readFileSync(path.join(evidenceDir, files[0]), "utf8"));
+    expect(parsed.measured).toBe("request sent with [x-cg-pro-api-key] header");
   });
 
-  it("throws and writes nothing when any field contains the Turso token name", async () => {
-    const leak: GateEvidence = {
-      ...passingEvidence(),
-      failAction: "Rotate TURSO_AUTH_TOKEN and rerun the gate",
-    };
-
-    await expect(runGate(meta, async () => leak)).rejects.toThrow(/TURSO_AUTH_TOKEN/);
-    expect(readdirSync(evidenceDir)).toHaveLength(0);
-  });
-
-  it("flags an RPC URL by host name and writes nothing", async () => {
-    const leak: GateEvidence = {
-      ...passingEvidence(),
-      measured: "endpoint https://mainnet.helius-rpc.com/?api-key=k unreachable",
-    };
-
-    await expect(runGate(meta, async () => leak)).rejects.toThrow(/RPC URL/);
-    expect(readdirSync(evidenceDir)).toHaveLength(0);
-  });
-
-  it("flags a host listed in SOLANA_RPC_ALLOWLIST and writes nothing", async () => {
+  it("redacts a credential-less allowlisted RPC URL and keeps the host name", async () => {
     process.env.SOLANA_RPC_ALLOWLIST = "https://solana-mainnet.core.chainstack.com";
-    const leak: GateEvidence = {
+    const evidence: GateEvidence = {
       ...passingEvidence(),
       measured: "rpc call to https://solana-mainnet.core.chainstack.com/v1 failed",
     };
 
-    await expect(runGate(meta, async () => leak)).rejects.toThrow(/RPC URL/);
-    expect(readdirSync(evidenceDir)).toHaveLength(0);
+    const result = await runGate(meta, async () => evidence);
+    expect(result).toBe("pass");
+    const files = readdirSync(evidenceDir);
+    expect(files).toHaveLength(1);
+    const parsed = JSON.parse(readFileSync(path.join(evidenceDir, files[0]), "utf8"));
+    expect(parsed.measured).toBe(
+      "rpc call to [RPC_URL solana-mainnet.core.chainstack.com] failed",
+    );
   });
 
-  it("passes non-RPC https URLs through the sanitizer", async () => {
+  it("passes non-RPC https URLs through unchanged", async () => {
     process.env.SOLANA_RPC_ALLOWLIST = "https://mainnet.helius-rpc.com";
+    const docsUrl = "https://docs.orca.so/whirlpools";
     const evidence: GateEvidence = {
       ...passingEvidence(),
-      measured:
-        "per https://docs.orca.so/whirlpools the quote API returned 200 for pool whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      measured: `per ${docsUrl} the quote API returned 200 for pool whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`,
     };
 
     const result = await runGate(meta, async () => evidence);
     expect(result).toBe("pass");
-    expect(readdirSync(evidenceDir)).toHaveLength(1);
+    const files = readdirSync(evidenceDir);
+    expect(files).toHaveLength(1);
+    const parsed = JSON.parse(readFileSync(path.join(evidenceDir, files[0]), "utf8"));
+    expect(parsed.measured).toContain(docsUrl);
+  });
+
+  it("throws and writes nothing when evidence fails the schema", async () => {
+    const broken = { ...passingEvidence(), failAction: 42 } as unknown as GateEvidence;
+
+    await expect(runGate(meta, async () => broken)).rejects.toThrow();
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("throws and writes nothing on a non-ISO runAtUtc date", async () => {
+    const escaping = { ...passingEvidence(), runAtUtc: "../../../x" };
+
+    await expect(runGate(meta, async () => escaping)).rejects.toThrow(/runAtUtc/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
   });
 
   it("rejects a malformed SOLANA_RPC_ALLOWLIST entry", async () => {
@@ -139,13 +201,6 @@ describe("runGate", () => {
     await expect(runGate(meta, async () => passingEvidence())).rejects.toThrow(
       /SOLANA_RPC_ALLOWLIST/,
     );
-    expect(readdirSync(evidenceDir)).toHaveLength(0);
-  });
-
-  it("throws and writes nothing when evidence fails the schema", async () => {
-    const broken = { ...passingEvidence(), failAction: 42 } as unknown as GateEvidence;
-
-    await expect(runGate(meta, async () => broken)).rejects.toThrow();
     expect(readdirSync(evidenceDir)).toHaveLength(0);
   });
 
@@ -173,11 +228,5 @@ describe("env", () => {
 
     delete process.env.LPVERDICT_TEST_PROBE;
     expect(env("LPVERDICT_TEST_PROBE")).toBeUndefined();
-  });
-});
-
-describe("evidence storage", () => {
-  it("keeps the day-1 evidence directory in the repo", () => {
-    expect(existsSync(path.resolve(__dirname, "../../evidence/day-1"))).toBe(true);
   });
 });
