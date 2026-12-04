@@ -148,4 +148,4 @@ Test assertions (extend §8):
 - The CSP header is present on **every** route, including route handlers and error boundaries.
 - Nonce rotation is verified: two consecutive requests to the same route yield different nonces.
 - No source ships an inline event handler (`onclick=`, `onerror=`, …) — lint-level grep in CI.
-- No provider keys or secrets appear in any client bundle — greps the built `.next/static` output for `COINGECKO`/`HELIUS`/`RPC` env literals, aligned with the §1 invariant that secrets never reach the client.
+- No provider keys or secrets appear in any client bundle — greps the built `.next/static` output for env-var-shaped patterns (`process.env.`, `COINGECKO_`, `HELIUS_`, `RPC_URL`), not bare tokens (uppercase `RPC` legitimately appears in UI copy), aligned with the §1 invariant that secrets never reach the client.
