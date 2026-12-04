@@ -121,3 +121,31 @@ The demo build hard-codes four behaviors; they are tests, not conventions:
 2. The inspect button fires **exactly once per run**, targeting the server-selected action (best eligible non-WAIT arm by precedence; `INSPECT_EXIT` labeled "inspection only — not a recommendation" when none exists).
 3. The CoinGecko attribution component renders beside **every** CoinGecko-derived dataset (pool identity, OHLCV chart, scenario cells, anomaly diagnostics, token risk context).
 4. The financial disclaimer is persistent in the footer on every screen: analytical tool, not investment advice; no funds moved; inspection is not execution.
+
+## 10. Production Content Security Policy
+
+The app cannot ship a bare strict CSP: Radix primitives inject runtime inline `style=` attributes (popper positioning on floating panels, RemoveScroll body locks), and Next.js 15 SSR inlines flight-data `<script>` tags into every route. The production policy therefore uses the middleware nonce pattern, generated per request:
+
+```
+Content-Security-Policy:
+  default-src 'self';
+  script-src 'self' 'nonce-{generated}' 'strict-dynamic';
+  style-src 'self' 'unsafe-inline';
+  connect-src 'self';
+  img-src 'self' data:;
+  frame-ancestors 'none';
+  base-uri 'self';
+  form-action 'self'
+```
+
+- **`script-src 'nonce-{generated}' 'strict-dynamic'`:** the nonce (set by middleware, forwarded to Next's SSR output) authorizes the flight-data bootstrap scripts `'strict-dynamic'` propagates trust to lazily loaded chunks. No `'unsafe-eval'`, no `'unsafe-inline'` for scripts.
+- **`style-src 'self' 'unsafe-inline'` — deliberate, justified allowance.** Radix primitives inject inline `style=` attributes at runtime (popper position coordinates, scroll lock); blocking them breaks first render. Style attribute injection is not script execution — this allowance does not widen the XSS surface the script policy closes. Tailwind v4 production builds extract an external stylesheet served from `'self'`; `unsafe-inline` covers runtime style **attributes** only, not the app's own CSS delivery. Next's dev-mode inline styles are irrelevant here: this is the production matrix.
+- **`connect-src 'self'`:** all provider calls (Solana RPC, CoinGecko) are server-side via the route handlers (`/api/verdict`, `/api/inspect`, `/api/evidence/*`, §1) — the browser never opens an outbound connection beyond the app's own origin. If a future surface moves a provider call into the client, its exact origin(s) are added to `connect-src` as an explicit, reviewed change — never a wildcard.
+- **`frame-ancestors 'none'`** (frames nobody else's site in; the dashboard is never embeddable), **`base-uri 'self'`**, **`form-action 'self'`** close the injection classes not covered by `script-src`.
+
+Test assertions (extend §8):
+
+- The CSP header is present on **every** route, including route handlers and error boundaries.
+- Nonce rotation is verified: two consecutive requests to the same route yield different nonces.
+- No source ships an inline event handler (`onclick=`, `onerror=`, …) — lint-level grep in CI.
+- No provider keys or secrets appear in any client bundle — greps the built `.next/static` output for `COINGECKO`/`HELIUS`/`RPC` env literals, aligned with the §1 invariant that secrets never reach the client.
