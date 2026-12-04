@@ -55,7 +55,7 @@ Each typed rejection reason renders its own screen with: what was rejected, why 
 
 Each renders a distinct screen stating the gate, the measured value, the threshold, and what happens next (re-run, re-target, wait for fresher data). `UNCERTAIN` is **not** in this class — it is a verdict outcome and renders on the verdict screen (§6.1) with its plain-language meaning: *"We can't prove the numbers — no recommendation."*
 
-Named screens: `SNAPSHOT_UNSTABLE` (attempts used, drift observed), `STALE_SOURCE` (which source, age vs 90s bound), `DATA_COVERAGE_INSUFFICIENT` (measured OHLCV lag vs cap), `INSUFFICIENT_HISTORY` (returned coverage vs 90%), `ANOMALY_UNSUPPORTED` (sample shortfall), `DISCOVERY_UNSUPPORTED` (discovery mechanism unverifiable; no eligible candidate — the honest empty state of the demo path), `POOL_PRICE_MISMATCH` (gap vs tolerance τ), `CURSOR_FAILURE` (pagination integrity). `STALE_RPC_RETRY` and `SNAPSHOT_CHANGED` never render: they are internal loop states; the UI shows live loop progress instead.
+Named screens: `SNAPSHOT_UNSTABLE` (attempts used, drift observed), `STALE_SOURCE` (which source, age vs 90s bound), `DATA_COVERAGE_INSUFFICIENT` (measured OHLCV lag vs cap), `INSUFFICIENT_HISTORY` (returned coverage vs 90%), `ANOMALY_UNSUPPORTED` (sample shortfall), `DISCOVERY_UNSUPPORTED` (discovery mechanism unverifiable; no eligible candidate — the honest empty state of the demo path), `REWARD_VALUATION_UNSUPPORTED` (which reward token, no price available at `usdAsOf`; no verdict is produced — never a fee-only recommendation), `POOL_PRICE_MISMATCH` (gap vs tolerance τ), `CURSOR_FAILURE` (pagination integrity). `STALE_RPC_RETRY` and `SNAPSHOT_CHANGED` never render: they are internal loop states; the UI shows live loop progress instead.
 
 ### 5.3 Per-arm states never escalate
 
@@ -75,7 +75,8 @@ Named screens: `SNAPSHOT_UNSTABLE` (attempts used, drift observed), `STALE_SOURC
 - Per-arm infeasibility reasons and warnings render inside the arm's row/card as receipt fields, with the preflight reason attached for `REBALANCE_INFEASIBLE_FUNDS` and the best attempted residual/cost reason for `REBALANCE_INFEASIBLE_RESIDUAL`.
 - Stress cells render as a compact signed heat strip (divergence-coded, with non-color text/shape redundancy) with a full text table behind it; failing cells for a conditional REBALANCE are listed by name.
 - HODL and passive-LP baselines render beside the arms; the passive baseline is labeled "before fees, rewards and costs".
-- Reward bias disclosure (when the pool carries rewards): "Rewards excluded — verdict biased toward exiting" beside every action row (DR-3).
+- **Income breakdown per arm:** each arm's projected horizon income renders as separate **fees** and **rewards** lines (receipt fields) with their sum shown; the net values and Δ cells are unchanged in semantics. When a reward is excluded because its state is unknown/unsupported, the rewards line renders "rewards excluded — <typed reason>" (DR-3/ADR-6); this is a disclosed exclusion, never a zero presented as a measured absence.
+- A `REWARD_VALUATION_UNSUPPORTED` typed failure renders its §5.2 screen; it is never folded into a fee-only verdict presented as complete.
 
 ### 6.3 Evidence drawer and inspection
 
@@ -93,7 +94,7 @@ Named screens: `SNAPSHOT_UNSTABLE` (attempts used, drift observed), `STALE_SOURC
 
 ## 8. Test strategy
 
-- **Contract tests:** every rendered state is driven by a recorded `VerdictReceipt` / `TypedFailure` / `InspectReceipt` fixture parsed by the shared zod schemas; a schema change that breaks a fixture fails CI. Fixture set covers: each import rejection reason, each terminal gate failure, UNCERTAIN receipt, robust/conditional REBALANCE, per-arm infeasibility, ACTIVE_SHARE_* and SINGLE_TOKEN_RANGE_EXPOSURE warnings, replay receipt, INSPECT_EXIT inspect receipt.
+- **Contract tests:** every rendered state is driven by a recorded `VerdictReceipt` / `TypedFailure` / `InspectReceipt` fixture parsed by the shared zod schemas; a schema change that breaks a fixture fails CI. Fixture set covers: each import rejection reason, each terminal gate failure, UNCERTAIN receipt, robust/conditional REBALANCE, per-arm infeasibility, ACTIVE_SHARE_* and SINGLE_TOKEN_RANGE_EXPOSURE warnings, a fee/reward income-split receipt, an excluded-reward receipt (typed reason rendered on the rewards line), a `REWARD_VALUATION_UNSUPPORTED` typed failure, replay receipt, INSPECT_EXIT inspect receipt.
 - **State machine tests:** the reducer transitions only on taxonomy state; second-inspect rejection renders typed inline state; a new run resets cleanly; no path renders a verdict from class (i)/(ii) states.
 - **Render-only invariant:** a repo-level test greps the client bundle for hash assembly or scenario math symbols — the client imports no economics kernel code. Build fails on violation.
 - **Accessibility tests:** automated axe checks on every screen in the fixture set plus a scripted full-keyboard walkthrough of input → receipt on the happy path and the `UNCERTAIN` path.

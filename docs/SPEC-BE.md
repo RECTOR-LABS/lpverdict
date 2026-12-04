@@ -64,7 +64,7 @@ Acceptance: replay of the same normalized snapshot and recommended verdict repro
 
 ## 5. Snapshot pipeline and consistency **[NORMATIVE]**
 
-- `getMultipleAccounts` reads the Whirlpool, position, both mints and required tick arrays in one RPC snapshot, recording the context slot per read; chunking must preserve snapshot consistency or fail closed.
+- `getMultipleAccounts` reads the Whirlpool, position, both mints and required tick arrays in one RPC snapshot, recording the context slot per read; chunking must preserve snapshot consistency or fail closed. **Reward accounts join the same snapshot:** the Whirlpool's `reward_infos` slots carry only the reward mint and vault *addresses*, so the **reward mint accounts** (decimals, Token-2022 extensions) and **reward vault token accounts** (balances, for the runway cap) of initialized active rewards are fetched in the same consistent snapshot, not inferred from the Whirlpool decode alone.
 - Consistency loop: at most **three attempts within 90 seconds**. Position bytes must be **identical** across passes; pool/tick changes must stay within materiality tolerances (§6.15). Retryable states are internal (`STALE_RPC_RETRY` for node lag, `SNAPSHOT_CHANGED` for material drift); exhaustion returns the terminal `SNAPSHOT_UNSTABLE` with **no verdict** — never a patched result.
 - Freshness gates: current position/pool/reference responses fetched within **90 seconds** (`STALE_SOURCE` otherwise); `getSlot(finalized) − accountContextSlot ≤ 2` at every read; `finalized` commitment for all economics and simulation; a `confirmed` preview is never promoted to a final verdict.
 - `snapshotId`, `computedAt`, `chainSlot`, `dataAsOf` and `usdAsOf` are recorded on every snapshot.
@@ -160,7 +160,18 @@ For action `a`, horizon `h`, liquidity share `s_a`, time-in-range `t`, coverage 
 - `t ∈ {TIR_min, (TIR_min+TIR_max)/2, TIR_max}`, recomputed per candidate range: REBALANCE uses its proposed bounds; WAIT and REDUCE use existing bounds.
 - `s_a` is the post-action current share computed from `L_other` and the action's active liquidity, held constant within a scenario rather than asserted as historical/future share.
 - `q` is a historical volume scenario, **not a probability**.
-- Rewards are excluded and shown as excluded (ADR-6). Adaptive fee scenarios are unsupported.
+- Adaptive fee scenarios are unsupported.
+
+**Reward income is modeled, not excluded (ADR-6).** The Whirlpool account carries `reward_infos`, a **fixed 3-slot array** — each slot stores the reward **mint**, the reward **vault address**, and `emissions_per_second_x64` (a Q64.64 raw base-unit per-second rate). Slots with `mint == default` or `emissions_per_second_x64 == 0` are uninitialized/inactive and **contribute exactly 0** — they are expected pool state (every pool with fewer than three active rewards has them), never "unknown reward state". For each **initialized active reward** `i` (`mint ≠ default`):
+
+`R_h(a,t,c,P_h) = Σ_i I_a(P_h) × s_a × t × c × min(r_emis,i × T_h, bal_i) × v_R,i`
+
+- `r_emis,i = emissions_per_second_x64,i / 2^64 / 10^decimals_i` — human token units per second; `decimals_i` comes from the **reward mint account**, which is fetched alongside the snapshot (the Whirlpool slot stores the vault *address*, not the balance).
+- `bal_i` is the reward vault token account balance in token units, also fetched in the same snapshot; the `min` caps pool-level emission at the **funded runway** before any LP share is applied — income past the runway is truncated, never extrapolated.
+- `v_R,i = priceUSD(rewardMint_i) / priceUSD(mintB)` at `usdAsOf` (CoinGecko simple price); `v_R,i = 1` when `rewardMint_i == mintB`. Token-2022 reward mints are handled like any other mint, with unsupported extensions rejected by the §7.1 extension check.
+- `s_a`, `t`, `c`, `I_a(P_h)` are the same share/TIR/coverage/endpoint factors as the fee formula. Scenario income per cell is `F_h + R_h`.
+
+A hypothetical rebalance arm earns the target pool's **current reward rates** on its new range — a disclosed assumption, since future emissions are not observable. Fail-closed discipline, scoped to **initialized active rewards only**: unknown or unsupported reward state (unsupported reward-token program, undecodable reward mint) → disclosed exclusion with the typed reason in `excludedComponents` **or** UNCERTAIN — never a fabricated APY; an **active** reward with no usable price → `REWARD_VALUATION_UNSUPPORTED` (typed failure, §8.1 class (ii)) or UNCERTAIN — never a recommendation, never a fee-only verdict presented as complete, never WAIT.
 
 **Anomaly sampling.** Sample only the most recent complete 24h with `include_anomalous=true`, at most **10 pages / 3,000 trades**, cached per UTC day. Compute `anomalyFraction = anomalousNotionalB / sampledNotionalB`. Require ≥99% of sampled trades within the corresponding candle low/high ±0.1% and sampled notional within 2% of OHLCV volume for the **actual sampled sub-window** (first to last complete minute containing sampled trades), not full 24h. Apply the anomaly adjustment only as a sensitivity range from `V_ohlc × (1 − anomalyFraction)` to `V_ohlc` — never as an exact seven-day subtraction. If pages are capped or checks fail, label coverage-limited or block affected scenarios; if the sample cannot support the range, return `ANOMALY_UNSUPPORTED`. Do not require complete seven-day trade pagination or assume OHLCV excludes anomalies.
 
@@ -236,9 +247,9 @@ Optional declared top-up `T_A/T_B` is not used in the default range search. It i
 
 For scenario price `P_h`, volume `q`, time-in-range `t`, coverage `c` and cost scenario `k`, with `U = T_A P_h + T_B` (optional declared top-up, included identically in every arm and never used in the default rebalance search):
 
-- `NV_wait = V_LP(P_h; L, bounds) + F_owed(P_h) + F_h(wait) + U − 0`
-- `NV_rebalance = V_LP(P_h; L', bounds') + residual_x P_h + residual_y + F_owed(P_h) + F_h(rebalance) + U − C_rebalance`
-- `NV_reduce = V_LP(P_h; L_remaining, bounds) + withdrawn_x P_h + withdrawn_y + F_owed(P_h) + F_h(reduce) + U − C_reduce`
+- `NV_wait = V_LP(P_h; L, bounds) + F_owed(P_h) + F_h(wait) + R_h(wait) + U − 0`
+- `NV_rebalance = V_LP(P_h; L', bounds') + residual_x P_h + residual_y + F_owed(P_h) + F_h(rebalance) + R_h(rebalance) + U − C_rebalance`
+- `NV_reduce = V_LP(P_h; L_remaining, bounds) + withdrawn_x P_h + withdrawn_y + F_owed(P_h) + F_h(reduce) + R_h(reduce) + U − C_reduce`
 - `NV_exit = withdrawn_x P_h + withdrawn_y + F_owed(P_h) + U − C_exit`
 
 `L'`, residual and withdrawn amounts come from Orca SDK quotes and inspection simulation, not proportional approximations. `U` cancels when computing every action's advantage over WAIT, so top-up cannot flip the verdict. Fees are kept separate from IL in the receipt.
@@ -320,7 +331,7 @@ Application TTLs (choices, not claims about CoinGecko internals):
 
 ### 7.3 Data-quality controls
 
-Schema validation, base58 address validation, mint ordering, decimals and token-extension checks; duplicate trade ID detection, nonmonotonic blocks, overlapping candles, repeated timestamps and missing expected bars; anomalies requested explicitly (`include_anomalous=true`) and their fraction computed — never assuming OHLCV excludes them; freshness checks covering RPC context slot, source fetch time, pool-price agreement and measured OHLCV lag; token metadata sanitized as untrusted text (external images/links never executable). Every result includes `excludedComponents` — rewards, MEV not captured by LVR, historical active-liquidity changes, taxes and protocol exploits.
+Schema validation, base58 address validation, mint ordering, decimals and token-extension checks; duplicate trade ID detection, nonmonotonic blocks, overlapping candles, repeated timestamps and missing expected bars; anomalies requested explicitly (`include_anomalous=true`) and their fraction computed — never assuming OHLCV excludes them; freshness checks covering RPC context slot, source fetch time, pool-price agreement and measured OHLCV lag; token metadata sanitized as untrusted text (external images/links never executable). Every result includes `excludedComponents` — MEV not captured by LVR, historical active-liquidity changes, taxes and protocol exploits — plus a per-reward **modeling state** (`modeled` / `excluded` with the typed reason). Rewards appear under `excluded` only when reward state is unknown or unsupported (ADR-6), never by default.
 
 ## 8. API contract (BE↔FE) **[NORMATIVE]**
 
@@ -339,13 +350,13 @@ Every response state is zod-validated and belongs to exactly one class:
 
 **(i) Import rejections** — typed F-01 reasons, returned as `200` with a rejection enum, never a verdict: non-Orca position, adaptive-fee pool, Splash/full-range pool, vault-owned NFT position, PositionBundle, non-transferable position, unsupported token extension, owner mismatch, and every non-Orca protocol input (DLMM, Raydium, Meteora, others).
 
-**(ii) Terminal gate failures** — produce **no verdict**; returned as `200` + `TypedFailure`: `SNAPSHOT_UNSTABLE`, `STALE_SOURCE`, `DATA_COVERAGE_INSUFFICIENT`, `INSUFFICIENT_HISTORY`, `ANOMALY_UNSUPPORTED`, `DISCOVERY_UNSUPPORTED`, `POOL_PRICE_MISMATCH`, `CURSOR_FAILURE`. `STALE_RPC_RETRY` stays **internal-only** — it is a re-snapshot loop state; the API surfaces only its exhaustion outcome (`SNAPSHOT_UNSTABLE`). `SNAPSHOT_CHANGED` is likewise internal to the loop.
+**(ii) Terminal gate failures** — produce **no verdict**; returned as `200` + `TypedFailure`: `SNAPSHOT_UNSTABLE`, `STALE_SOURCE`, `DATA_COVERAGE_INSUFFICIENT`, `INSUFFICIENT_HISTORY`, `ANOMALY_UNSUPPORTED`, `DISCOVERY_UNSUPPORTED`, `POOL_PRICE_MISMATCH`, `CURSOR_FAILURE`, `REWARD_VALUATION_UNSUPPORTED`. `STALE_RPC_RETRY` stays **internal-only** — it is a re-snapshot loop state; the API surfaces only its exhaustion outcome (`SNAPSHOT_UNSTABLE`). `SNAPSHOT_CHANGED` is likewise internal to the loop.
 
 **(iii) Normal `VerdictReceipt`s** — including the `UNCERTAIN` outcome — carry per-arm reasons (`REBALANCE_INFEASIBLE_FUNDS`, `REBALANCE_INFEASIBLE_RESIDUAL`) and receipt warnings (`ACTIVE_SHARE_WARNING`, `ACTIVE_SHARE_UNSUPPORTED`, `SINGLE_TOKEN_RANGE_EXPOSURE`) **as fields**. Per §6.14 these are per-arm states inside a receipt, never top-level failures and never app-level error screens.
 
 ### 8.2 Receipt schema (fixed field set)
 
-`VerdictReceipt`: `snapshotId`, `computedAt`, `chainSlot`, `dataAsOf`, `usdAsOf`, `modelVersion`, normalized inputs (position, pool, mints, decimals, ticks, liquidity, fee fields), source manifest reference, current economics (token amounts, fees owed, principal/total value, exposure, active share, baselines, inventory, optional declared top-up), scenario cells (each with price, horizon, volume scenario, TIR level, coverage, endpoint eligibility, cost scenario), action comparison (per arm: net values, Δ cells, costs with components, feasibility state), per-arm reasons and warnings, `selectedAction`, recommended verdict with confidence category (`robust` / `conditional` / `not supportable`), `excludedComponents`, `evaluationHash`, `verdictHash`. Separate receipts: `InspectReceipt` (with `inspectReceiptHash`) and the request-EXIT receipt (with `requestExitReceiptHash`). No field set changes without a `modelVersion` bump.
+`VerdictReceipt`: `snapshotId`, `computedAt`, `chainSlot`, `dataAsOf`, `usdAsOf`, `modelVersion`, normalized inputs (position, pool, mints, decimals, ticks, liquidity, fee fields), source manifest reference, current economics (token amounts, fees owed, principal/total value, exposure, active share, baselines, inventory, optional declared top-up, per-reward modeling state — mint, emission rate, vault balance, valuation price and source), scenario cells (each with price, horizon, volume scenario, TIR level, coverage, endpoint eligibility, cost scenario, fee income, reward income), action comparison (per arm: net values, Δ cells, costs with components, feasibility state), per-arm reasons and warnings, `selectedAction`, recommended verdict with confidence category (`robust` / `conditional` / `not supportable`), `excludedComponents`, `evaluationHash`, `verdictHash`. Separate receipts: `InspectReceipt` (with `inspectReceiptHash`) and the request-EXIT receipt (with `requestExitReceiptHash`). No field set changes without a `modelVersion` bump.
 
 ## 9. Day-1 gate checklist **[GATE]**
 
@@ -356,7 +367,7 @@ Executable preflight, run before economics work; a failure before Day 7 is a re-
 3. OHLCV orientation (mint/decimals mapping) and sampled-notional reconciliation (≥99% trade validity, ≤2% notional mismatch on the actual sampled sub-window) pass on the candidate pool.
 4. `getProgramAccounts` memcmp filter provider support verified (offset 8 for `whirlpool`, vault exclusion); Orca discovery API alternative verified otherwise.
 5. RPC tolerances: `getMultipleAccounts` snapshot consistency, two-slot lag bound, `getFeeForMessage`, `getRecentPrioritizationFees`, `simulateTransaction` flags all behave as specified.
-6. **Reward-presence probe** on the candidate pool (reward state present? → prefer a reward-free candidate; otherwise arm the bias disclosure).
+6. **Reward-state decode verification** on the candidate pool: `reward_infos` decode succeeds; **initialized active rewards** (`mint ≠ default`, `emissions_per_second_x64 > 0`) are enumerated — uninitialized or zero-emission slots are expected pool state and contribute zero, never a failure. For each active reward: reward mint account fetched (decimals, extension support), reward vault token account fetched (balance for the runway cap), CoinGecko simple price available; **measured emission-rate sanity** — `emissions_per_second_x64 / 2^64` (raw units) × price × seven-day horizon is nonzero and not grossly out of line with pool principal value (flagged for review, never clamped). An unsupported reward-token program or unpriceable active reward is recorded and arms the disclosed-exclusion / `REWARD_VALUATION_UNSUPPORTED` path (ADR-6). Reward presence is **not** a ranking or preference input — the deterministic ranking (§2) is untouched, and a reward-free pool (all slots uninitialized) passes this gate cleanly.
 7. SDK pairing verified: current Kit pairing (`@solana/kit` + `@orca-so/whirlpools`) or the legacy pairing (`@orca-so/whirlpools-sdk` + `@solana/web3.js` 1.x), with the program ID asserted.
 8. Judge-key needs and Analyst quota confirmed (`GET /key`); optional funded position wallet decision recorded (DR-1).
 9. Fixture-terms status recorded: published-and-verified, or unpublished with the keyless-replay limitation disclosed (ADR-9).
@@ -372,7 +383,7 @@ Every row is a CI gate; live-data rows run offline in fixture mode against the s
 | CLMM center/boundary amounts | Center produces expected balanced amounts; lower bound yields zero B; upper bound yields zero A; outside remains single-token |
 | Liquidity scaling | Doubling liquidity doubles amounts and share but never changes price or IL percentage |
 | Inventory-constrained range search | Candidates use principal-only `closeQuote`, `0<L'≤1.05L`, residual ≤50% of principal position value, principal-only residual/objective; extra wallet tokens cannot affect feasibility or verdict |
-| Rebalance inventory conservation | At P0 with zero future fees/costs, `NV_rebalance − NV_wait = 0`; `F_owed` carried exactly once and absent from search/residual/withdrawn principal; optional declared top-up appears identically in every arm and cancels from Δ |
+| Rebalance inventory conservation | At P0 with zero future fees, rewards and costs, `NV_rebalance − NV_wait = 0`; `F_owed` carried exactly once and absent from search/residual/withdrawn principal; optional declared top-up appears identically in every arm and cancels from Δ |
 | Post-action liquidity share | Closing/reopening or reducing updates both numerator and denominator so own liquidity is not double-counted or omitted |
 | Constant-product IL | `2√r/(1+r) − 1` matches known values at r=0.25, 0.5, 1, 2, 4 |
 | Passive baseline | Value equals `V0` at `P0` and follows `V0√(P/P0)` thereafter |
@@ -381,7 +392,12 @@ Every row is a CI gate; live-data rows run offline in fixture mode against the s
 | Fee distribution | Fixed fee and protocol-share calculations produce the documented 87% LP share when protocol fields encode it |
 | Fee-token exposure | Base-denominated fees revalued at each scenario price; `F_current` equals `F_owed(P0)` only at current price |
 | Out-of-range fees | Both below- and above-range positions project zero swap fees while outside |
-| Endpoint-outside fees | A scenario ending outside that action's range has zero projected fees even if its TIR interval is nonzero |
+| Endpoint-outside fees | A scenario ending outside that action's range has zero projected fees **and zero projected reward income** even if its TIR interval is nonzero |
+| Reward pro-rata attribution | Doubling the position's active-liquidity share doubles projected reward income; a zero emission rate or an uninitialized `reward_infos` slot yields zero, never a fabricated default |
+| Reward runway cap | Pool-level emission over the horizon is capped at the reward vault balance before the LP share is applied; income past the funded runway is truncated, never extrapolated |
+| Reward token valuation | `v_R,i = priceUSD(rewardMint_i)/priceUSD(mintB)` at the recorded `usdAsOf`; `v_R = 1` for a reward minted in the quote token; an unavailable price yields `REWARD_VALUATION_UNSUPPORTED` or UNCERTAIN, never a number |
+| Reward fail-closed | Unknown/unsupported reward state produces disclosed exclusion in `excludedComponents` with the typed reason, or UNCERTAIN — never WAIT, never an invented APY |
+| Reward income split | Every arm's scenario income reconciles as `F_h + R_h` with the rendered fees/rewards lines; EXIT projects no future income of either kind |
 | Empty versus missing intervals | Zero-swap intervals classify normally with zero volume; missing intervals widen TIR and invalidate affected volume windows |
 | Time-in-range censoring | Inside, outside and straddling bars return 1, 0 and [0,1] respectively; interval never becomes a false exact point |
 | Candidate range intervals | Rebalance recomputes time-in-range for proposed bounds instead of inheriting the old range's interval |
