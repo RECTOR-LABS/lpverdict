@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+out/
+
+# Test coverage
+coverage/
+
+# Environment and secrets — never commit real keys
+.env
+.env.local
+.env.*.local
+
+# OS artifacts
+.DS_Store

@@ -1,0 +1,147 @@
+# LPVerdict
+
+**For an LP holding an Orca CLMM position: a reproducible WAIT / REBALANCE / REDUCE / EXIT verdict with all-in costs, baselines, uncertainty, and a receipt — not a planner, not a screener.**
+
+LPVerdict starts from a position an LP already holds — one Orca Whirlpool fixed-fee concentrated-liquidity position (CLMM position NFT) on Solana mainnet-beta — and answers the owner's actual recurring question: *do I wait, move this range, shrink it, or exit?* The answer is a deterministic, hash-linked verdict receipt computed after protocol-confirmed fees, divergence loss against HODL and passive-LP baselines, out-of-range exposure, execution costs, inventory constraints, and model uncertainty are all included. It carries exactly one read-only inspection simulation and never moves funds: the default runtime has no private-key input, no signing function, and no broadcast path.
+
+An unfavorable or uncertain result is reported as computed. WAIT is always evaluated; it is never forced as the answer, and a data-coverage failure produces a typed failure or `UNCERTAIN` — never a recommendation, never WAIT.
+
+## Status: documentation baseline — no product code yet
+
+This repository currently contains the design-of-record specifications only. Implementation starts after design approval and the Day-1 external gates (provider schema and quota, data coverage, position-discovery capability, RPC tolerances) documented in [`docs/SPEC-BE.md`](docs/SPEC-BE.md) have passed.
+
+| Document | Contents |
+|---|---|
+| [`docs/PRD.md`](docs/PRD.md) | Problem, target users, competitive landscape, viability verdict, phased goals and non-goals, success metrics, risks, decision records |
+| [`docs/SPEC-BE.md`](docs/SPEC-BE.md) | Deterministic discovery/ranking pipeline, economics and verdict engine (normative math), canonical hash spec, API contract, fail-closed thresholds, test strategy, security |
+| [`docs/SPEC-FE.md`](docs/SPEC-FE.md) | Frontend architecture, render-only client, state machine, data-fetch contracts, failure-state screens, accessibility, test strategy |
+| [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) | Information architecture, LP flows, screen inventory, uncertainty presentation, WCAG AA, the ≤3-minute demo storyboard |
+| [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) | Numbered architecture decision records and open RECTOR decisions with recommended defaults |
+| [`.env.example`](.env.example) | Variable names for the two server-side secrets (CoinGecko key, RPC URL) — placeholders only, no values |
+
+Model identity: `lpverdict-orca-clmm-v1`.
+
+## Not a planner, not a screener
+
+The Trading track's official idea #2 is an **LP position planner**: "For Raydium, Orca or Meteora pools, estimate fee income against impermanent loss from real volume and price history, and compare pools for the same pair." The track also disqualifies "a template, starter or Builder Kit recipe with a new skin and little else," with the Builder Kit example given as a screener with a decision log. Judges will pattern-match LPVerdict against both. The distinction is structural, not cosmetic:
+
+- **A planner sizes *new* positions and ranks pools for entry.** It starts with no position and no action set. LPVerdict starts with an *existing* position NFT the user already owns and evaluates an *action on it* — WAIT, REBALANCE, REDUCE, EXIT — with all-in costs and a do-nothing baseline. There is no new-pool ranking, no entry-size recommendation, and no screener anywhere in the product.
+- **A screener scans many pools and attaches a decision log.** LPVerdict takes exactly one position through exactly one auditable decision: deterministic candidate discovery for the demo, protocol-confirmed state, paired scenario economics, per-arm infeasibility reasons, and a verdict receipt whose hash is stable under replay.
+- **A recipe reskin shows a dashboard with a verdict label bolted on.** LPVerdict's anti-goals explicitly reject "a generic fee/APR dashboard with the verdict label attached afterward"; every number is source-attributed, unit-explicit, and reproducible, and every failure is a typed state rather than a plausible number.
+
+Position NFT in → audited action verdict + receipt hash out. That is the whole product.
+
+## Hackathon context and key dates
+
+LPVerdict targets the Superteam Earn × CoinGecko **[Long Tail: Trading & Financial Markets](https://superteam.fun/earn/listing/long-tail-trading-and-financial-markets-with-coingecko-data)** track.
+
+| Date (2026, UTC) | Event |
+|---|---|
+| 1 December | Hackathon build window opens; all LPVerdict work is new |
+| 12 December, 23:59 | CoinGecko Analyst access form closes |
+| 15 December, 23:59 | **Submission deadline** |
+| 22 December | Winners announced |
+| 31 December | CoinGecko Analyst access ends |
+
+Prize pool $27.31k total: $3,000 / $2,000 / $1,250 USDC for 1st–3rd plus one-year CoinGecko API Lite plans; 4th–5th receive Analyst plans only. The Trading field had ~49 recorded submissions as of 4 December; entries are not public until after the deadline.
+
+One project, one track: LPVerdict is submitted to Trading & Financial Markets only.
+
+## Submission checklist (mapped to the track's stated requirements)
+
+| Track requirement | LPVerdict answer |
+|---|---|
+| New work built from 1 December; existing projects need a documented new feature | Fresh project. Statement: all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered. Carried in the final README verbatim. |
+| CoinGecko API as a core product input, not a mention or logo | Load-bearing: pool identity gate, OHLCV scenario engine, time-in-range classification, anomaly sampling, orientation/volume reconciliation, token risk context. Full map below. |
+| Meaningful Solana usage | Mainnet-beta program-state verification, official-SDK decode and instruction construction, slot-bound `simulateTransaction` inspection. Full map below. |
+| Link to a live app or demo | Hosted demo URL (production step); the demo position mint is printed on the landing screen. |
+| Public GitHub repository | This repository, with specs and (post-approval) implementation. |
+| Demo video up to 3 minutes | Preregistered storyboard in [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) §Demo storyboard; WAIT is evaluated, whatever verdict actually appears is shown. |
+| README with setup, `.env.example`, "How CoinGecko API is used", "How Solana is used", 2–4 screenshots/GIFs | This document (setup at implementation time); screenshots/GIFs are produced with the working app and placed here. |
+| CoinGecko attribution wherever its data is shown | Mandatory attribution component rendered beside every CoinGecko-derived dataset and in the receipt; see Attribution below. |
+| No leaked API keys or fabricated results | `.env.example` carries names only; both secrets are server-side only; known-answer math and independent SDK comparison replace any fabricated claim. |
+| Not a Builder Kit reskin, mock-up only, cross-track duplicate, or ticker-as-integration | See "Not a planner, not a screener" above; onchain data is verified protocol state, not a price ticker. |
+
+## How CoinGecko API is used
+
+All CoinGecko calls are server-side REST against the onchain (GeckoTerminal) API with network ID `solana` and DEX ID `orca`. CoinGecko data is load-bearing: removing it leaves no pool identity, no scenario engine, and no publishable verdict. Analyst access is 500,000 calls at up to 500 RPM until 31 December; the application self-limits to a 400 RPM token bucket.
+
+| Endpoint | Role in LPVerdict | Limits and controls honored |
+|---|---|---|
+| `GET /onchain/networks/solana/dexes` | Resolve and verify `dex=orca` | Registry response cached 24h |
+| `GET /onchain/networks/solana/pools/{address}?include=base_token,quote_token,dex&include_composition=true` | Pool identity gate; mint/decimals cross-check against Orca A/B; current pool reference and composition | Unverified market cap may be null; `pool_fee_percentage` may be null and is never the economic fee source |
+| `GET /onchain/simple/networks/solana/token_price/{addresses}` | USD display conversion for tokens A/B and SOL; cross-check of pool reference | Up to 100 addresses; specific-pool endpoint remains authoritative for pool state |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/minute?aggregate=1&currency=token&token=<token A address>` | Seven-day volume scenarios, price-in-range intervals, seven-day high/low, volatility | Max 1000 points per call; `include_empty_intervals=true` for interval-censored TIR; page backward via `before_timestamp` − 1s; at least 28 days of minute retention verified on Day 1 or the largest complete horizon is disclosed |
+| `GET /onchain/networks/solana/pools/{pool}/trades?include_anomalous=true` | Bounded anomaly sampling and volume reconciliation | Most recent complete 24h only, max 10 pages / 3,000 trades, cached per UTC day; reconciled against OHLCV volume for the **actual sampled sub-window** |
+| `GET /onchain/networks/solana/pools/{pool}/trades/range` | Optional absolute-window trade reconciliation | Analyst+; 30-day max window; cursor-based, up to 300/page |
+| `GET /onchain/networks/solana/tokens/{address}/info` | Mint/freeze authority, holder distribution and metadata risk context — never a fabricated safety grade | Holder data is beta; unknown honeypot status stays unknown |
+| `GET /key` | Quota telemetry at run start/end | Account-level monthly values; per-run call ceilings enforced locally |
+
+**Explicitly not used:** `/pools/{pool}/liquidity_events` — it does not support Orca pools, so no historical active-liquidity share is ever inferred from it. Current Orca liquidity share is measured from protocol state; historical share is out of scope rather than approximated.
+
+On API access terms: webhooks are not part of hackathon access, and they are not needed. WebSocket *is* included in the Analyst key; the design still uses REST polling deliberately, because the verdict is a batch-computed, hash-linked artifact over a seven-day horizon with measured freshness caps — a live feed would only tempt the UI to repaint numbers the hash has already frozen. Rationale in [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-3.
+
+## How Solana is used
+
+LPVerdict's Solana integration is protocol-state verification and inspection simulation on mainnet-beta — not a wallet-connect badge. There is no signing and no broadcast anywhere in the default path.
+
+| Surface | Use | Guarantees |
+|---|---|---|
+| `getMultipleAccounts` | One consistent snapshot of the Whirlpool, position, both mints and required tick arrays | Context slot recorded per read; snapshot stability enforced (position bytes identical; bounded pool/tick drift) or no verdict |
+| Official Whirlpools SDK (`@solana/kit` + `@orca-so/whirlpools`) | Position/pool decode, account derivation, token amounts, fee quotes, liquidity quotes, instruction construction | Program ID `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` asserted at boot; math independently verified against `@orca-so/whirlpools-core` |
+| `getProgramAccounts` (operator-side) | Demo candidate discovery with a documented `memcmp` filter (offset 8 for `whirlpool` in the official position layout) | Vault-owned NFT positions explicitly excluded; provider filter support is a Day-1 gate |
+| `getTokenAccountsByOwner` | Verify position NFT ownership, mint and amount only | A stranger's token A/B wallet balances are never read or displayed |
+| `getBalance` | Fee-payer SOL preflight only: network + priority + rent + 10% buffer before REBALANCE | Shortfall yields per-arm `REBALANCE_INFEASIBLE_FUNDS`, never a faked rebalance |
+| `getFeeForMessage` | Exact network fee for the serialized inspection message | Null/invalid blockhash is a failed estimate, not zero |
+| `getRecentPrioritizationFees` | Priority-fee p50/p95 cost scenarios | Micro-lamports per compute unit; scenarios, not quotes |
+| `getSlot` / `getLatestBlockhash` | Freshness (`finalized` for all economics) and transaction lifetime | `finalized − accountContextSlot ≤ 2` enforced; a `confirmed` preview is never promoted to a verdict |
+| `simulateTransaction` | The single inspection: logs, units consumed, fee and token deltas, errors | `sigVerify=false`, `replaceRecentBlockhash=true`, base64, `finalized`; position bytes re-read for exact equality before simulating; nothing is ever sent |
+| `getSignaturesForAddress` / `getTransaction` | Optional original-deposit history | Missing history suppresses lifetime PnL claims rather than substituting estimates |
+
+The demo performs exactly **one** inspection on exactly **one** action on exactly **one** position, selected deterministically (best eligible non-WAIT arm; if none exists, EXIT is inspected and labeled *inspection only — not a recommendation*). Inspection does not change the selected action or the verdict hash. Requesting EXIT is a separate explicit user action with its own receipt — and is absent from the demo build entirely.
+
+## Typed-failure legend
+
+A judge who sees any of these is looking at rigor, not breakage. Every failure is a typed, actionable state; none is ever converted into a fabricated verdict:
+
+| State | Meaning |
+|---|---|
+| `UNCERTAIN` | We can't prove the numbers — mixed signs or incomplete evidence inside an otherwise valid run; no recommendation is issued. |
+| `CURSOR_FAILURE` | A terminal typed failure (§8.1 class (ii)) — no verdict is produced. |
+| `SNAPSHOT_UNSTABLE` | Chain state would not hold still within bounded tolerances (3 attempts / 90 s). No verdict is issued. |
+| `STALE_SOURCE` | A required source is older than the 90-second freshness bound. No verdict. |
+| `DATA_COVERAGE_INSUFFICIENT` | Minute-OHLCV lag/coverage fails measured Day-1 caps. Uncertainty widens; no robust verdict. |
+| `INSUFFICIENT_HISTORY` | Returned interval coverage below 90%. Missing minutes widen TIR uncertainty rather than being skipped. |
+| `ANOMALY_UNSUPPORTED` | The bounded 24h trade sample cannot support the anomaly adjustment. Sensitivity range suppressed, never guessed. |
+| `DISCOVERY_UNSUPPORTED` | Position discovery (discovery API or documented `memcmp` filter) is not verifiable. No eligible candidate. |
+| `POOL_PRICE_MISMATCH` | Latest completed candle disagrees with Orca `sqrt_price` beyond the measured tolerance τ. Affected scenarios blocked. |
+| `REBALANCE_INFEASIBLE_FUNDS` / `REBALANCE_INFEASIBLE_RESIDUAL` | Per-arm reasons inside a receipt, not app failures: the rebalance arm is removed and the recommendation derives from the remaining arms. |
+| `ACTIVE_SHARE_WARNING` / `ACTIVE_SHARE_UNSUPPORTED` | Position is >10% of active pool liquidity (warning) or >25% (share-driven fee projection unreliable; rebalance blocked). |
+| `SINGLE_TOKEN_RANGE_EXPOSURE` | ≥99.5% of value in one token. Displayed as a receipt warning; no action cap. |
+
+## Attribution
+
+"On-chain data provided by [CoinGecko API](https://www.coingecko.com/en/api/)" appears beside every CoinGecko-derived dataset — pool identity, OHLCV chart and scenario cells, anomaly diagnostics, token risk context — and inside the verdict receipt, using official brand assets per the [CoinGecko attribution guide](https://brand.coingecko.com/resources/attribution-guide). Orca- and RPC-derived position math is kept distinct from CoinGecko market data in the source manifest and is never attributed to CoinGecko. Logos are not altered, attribution is not obscured, and no endorsement is implied.
+
+## Limitations
+
+Stated up front, because they are design decisions rather than gaps:
+
+- **One protocol, one position, one verdict, one inspection.** Orca fixed-fee Whirlpool CLMM positions on mainnet-beta only. Adaptive-fee pools, Splash/full-range, vault-owned NFTs, PositionBundles, non-transferable positions, Raydium, Meteora DLMM and every other protocol are rejected with typed reasons. Multi-protocol support is a production-phase goal, not a hackathon claim.
+- **Rewards are excluded, and that biases the verdict toward exiting.** Emissions rewards are a large fraction of LP income on many Orca pools (plausibly 30–50% on mid-tail pairs), and this model omits them. The Day-1 candidate gate prefers a reward-free pool; if the chosen pool carries rewards, "rewards excluded — verdict biased toward exiting" is displayed beside every action row. Production plans to model emissions from onchain reward state.
+- **Rebalance is mix-and-match only — no swap leg.** The inventory-constrained search redeploys position-derived tokens without swapping. An out-of-range, single-token position often cannot be re-centered this way and will report `REBALANCE_INFEASIBLE_RESIDUAL` honestly instead of a fake rebalance. A swap leg is a production goal.
+- **No execution.** The tool cannot act on its own advice: inspection-only by default, request-EXIT absent from the demo. Closing the action gap with client-side wallet signing is a production goal.
+- **No historical active-share reconstruction, no lifetime PnL without complete deposit history.** HODL is current-composition; LVR is a suppressed-below-coverage diagnostic, never subtracted from LP value, never claimed as observed adverse selection.
+- **Scenario inputs are historical, not predictive.** Seven-day volume quantiles are labeled observations, not probabilities; price-in-range is interval-censored, not an exact time claim; no promised APY, profit target, or probability of profit exists anywhere in the product.
+- **Fresh-run hashes differ by design.** Replay of a stored snapshot reproduces `evaluationHash`/`verdictHash` bit-identically; a fresh live run is a new snapshot with new hashes and promises only the same verdict label for materially unchanged inputs. Keyless offline replay is claimed only if the normalized fixture is published and its redistribution terms are verified; otherwise that limitation is disclosed rather than papered over.
+
+## Setup
+
+Implementation has not started; this section is completed with the first runnable build. The planned shape, fixed by [`docs/SPEC-BE.md`](docs/SPEC-BE.md):
+
+1. Clone the repository and install dependencies with the pinned package manager.
+2. Copy `.env.example` to `.env` and fill `COINGECKO_API_KEY` (CoinGecko Analyst key) and `SOLANA_RPC_URL` (a mainnet-beta HTTPS RPC endpoint matching `SOLANA_RPC_ALLOWLIST`). Both stay server-side; neither is ever committed.
+3. Run the development server and open the app; paste a position NFT mint or let the deterministic demo candidate load.
+4. Run the verification suites: known-answer mathematics, property tests, and the independent Orca SDK comparison.
+
+Replay mode runs offline against a stored normalized fixture only if the fixture's redistribution terms are verified and it is published; otherwise a local run requires operator-held provider access, and the limitation is stated rather than hidden.
