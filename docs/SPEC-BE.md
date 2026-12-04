@@ -8,7 +8,7 @@ Normative sources: the design SPEC (`long-tail-spec-lpverdict.md`, evidence date
 
 ## 1. Stack and provider contracts
 
-**Application stack (normative):** Next.js 15 (App Router, TypeScript strict) with route handlers on the Node runtime; `zod` schemas as the single source of truth for receipt JSON shared BE↔FE; `vitest` + `fast-check` for known-answer and property tests; `node:crypto` SHA-256 over canonical JSON for all hashes; SQLite (or Turso) for snapshot/receipt storage; Vercel or Fly.io for the hosted demo.
+**Application stack (normative):** Next.js 15 (App Router, TypeScript strict) with route handlers on the Node runtime; `zod` schemas as the single source of truth for receipt JSON shared BE↔FE; `vitest` + `fast-check` for known-answer and property tests; `node:crypto` SHA-256 over canonical JSON for all hashes; SQLite (or Turso) for snapshot/receipt storage; **Vercel Pro (LABS-1)** for the hosted demo (push-to-deploy from the private GitHub repo).
 
 **Orca/Solana SDK pairing (normative):** `@solana/kit` + `@orca-so/whirlpools` (+ `@orca-so/whirlpools-core`) — the current TypeScript Kit SDKs — pinned to exact versions, with the Whirlpools program ID `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` asserted at boot. The legacy `@orca-so/whirlpools-sdk` is the surface that pairs with `@solana/web3.js` 1.x; **[GATE]** re-verify the exact pairing against current Orca documentation on Day 1 before any other work.
 
