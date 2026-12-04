@@ -153,3 +153,7 @@ Implementation has not started; this section is completed with the first runnabl
 4. Run the verification suites: known-answer mathematics, property tests, and the independent Orca SDK comparison.
 
 Replay mode runs offline against a stored normalized fixture only if the fixture's redistribution terms are verified and it is published; otherwise a local run requires operator-held provider access, and the limitation is stated rather than hidden.
+
+## Documentation index
+
+- Implementation plan: [`docs/plans/2026-12-04-lpverdict-implementation-plan.md`](docs/plans/2026-12-04-lpverdict-implementation-plan.md)

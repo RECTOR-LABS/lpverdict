@@ -18,3 +18,9 @@ coverage/
 .vercel/
 .vercel
 .env*
+
+# Lane worktrees (subagent-driven-development)
+.worktrees/
+
+# Local file-backed dev database
+/local/
