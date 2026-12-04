@@ -24,3 +24,14 @@ coverage/
 
 # Local file-backed dev database
 /local/
+
+# Next.js generated types
+next-env.d.ts
+*.tsbuildinfo
+
+# Evidence raw captures (never committed)
+evidence/**/raw/
+
+# Playwright artifacts
+test-results/
+playwright-report/
