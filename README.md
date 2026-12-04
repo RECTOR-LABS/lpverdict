@@ -60,7 +60,8 @@ One project, one track: LPVerdict is submitted to Trading & Financial Markets on
 | New work built from 1 December; existing projects need a documented new feature | Fresh project. Statement: all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered. Carried in the final README verbatim. |
 | CoinGecko API as a core product input, not a mention or logo | Load-bearing: pool identity gate, OHLCV scenario engine, time-in-range classification, anomaly sampling, orientation/volume reconciliation, token risk context. Full map below. |
 | Meaningful Solana usage | Mainnet-beta program-state verification, official-SDK decode and instruction construction, slot-bound `simulateTransaction` inspection. Full map below. |
-| Link to a live app or demo | Hosted demo URL (production step); the demo position mint is printed on the landing screen. |
+| Link to a live app or demo | **https://lpverdict.rectorspace.com** — production deploy on Vercel Pro (LABS-1), custom domain via Cloudflare DNS on rectorspace.com at deployment time; the demo position mint is printed on the landing screen. |
+| Brand assets (demo-blocking deliverable) | Logo (SVG wordmark + mark), favicon set, og-image — built at implementation phase before demo recording; normative spec: [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) §1b Brand assets; decision: [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-13. |
 | Public GitHub repository | This repository, with specs and (post-approval) implementation. |
 | Demo video up to 3 minutes | Preregistered storyboard in [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) §Demo storyboard; WAIT is evaluated, whatever verdict actually appears is shown. |
 | README with setup, `.env.example`, "How CoinGecko API is used", "How Solana is used", 2–4 screenshots/GIFs | This document (setup at implementation time); screenshots/GIFs are produced with the working app and placed here. |

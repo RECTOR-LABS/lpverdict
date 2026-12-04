@@ -39,6 +39,33 @@ Scope: information architecture, user flows, screen inventory, uncertainty and p
 
 **References and license.** Design language adopted from verified reference studies (2026-12-04): Tremor Raw + shadcn charts data-dense dashboard language (`.long-tail-review/design-reference-data.md`), dub dark-first terminal register and interaction patterns (`design-reference-dub.md`), cal.com typed status and honesty patterns (`design-reference-cal.md`). License discipline: **dub is AGPL-3.0-or-later — its patterns and token *values* are adopted; no source is copied.** Tremor Raw (Apache-2.0) and shadcn/ui (MIT) files are copied in with attribution headers retained; Cal.com MIT-era patterns are re-implemented, never vendored; no Cal.com branding, fonts, or copy.
 
+## 1b. Brand assets (normative)
+
+**Production domain.** https://lpverdict.rectorspace.com — Vercel Pro custom domain on LABS-1, DNS via Cloudflare on rectorspace.com, configured at deployment time. This URL is canonical everywhere: README submission checklist, submission form, demo video overlay, receipt share links (`/replay/{snapshotId}`, `/evidence/{snapshotId}`).
+
+**Logo direction.** The mark must read as belonging to the terminal register (§1a), not as a generic DeFi badge:
+
+- **Wordmark:** "LPVerdict" in a blocky/condensed geometric face consistent with the app's mono-forward type system — tight tracking, squared terminals, no script, no gradients.
+- **Mark:** a verdict/position glyph abstracted into terminal geometry — either the CLMM range-bracket (two vertical bounds framing a filled in-range core) or a gavel-scale reduced to straight-line strokes. One glyph, geometrically constructed on a grid, legible at 16px.
+- **Lockup:** horizontal mark + wordmark; the mark also stands alone as the monogram/favicon.
+
+**Deliverables** (all under `public/brand/` in the implementation repo, committed before demo recording):
+
+1. Primary SVG logo — mark, wordmark, and horizontal lockup as separate SVG files, currentColor-friendly where chrome-neutral.
+2. Monogram favicon (the mark alone).
+3. Favicon set: SVG favicon, `favicon.ico` (16/32px), `apple-touch-icon` 180×180 PNG, maskable PWA icons 192×192 and 512×512.
+4. og-image 1200×630 — verdict-hero motif (§1a signature moment: headline `tabular-nums` number + provenance trace over pure black), dark composition, working as an unfurled link card on the production domain.
+5. README badge variant — compact lockup sized for the README header.
+
+**Usage rules (binding):**
+
+- Dark-first, pure-black compositions; light variant must pass WCAG AA (≥4.5:1 text contrast) where text-bearing.
+- Colors come only from the OKLCH token spine; the electric blue/emerald series hues (chart-1/chart-2 slots) may appear only as data accents — **the mark itself stays chrome-neutral** (monochrome ink on black/white), so it never competes with arm-color semantics.
+- Legibility floor: the monogram must be recognizable at 16px; no fine detail below the favicon grid.
+- No third-party brand assets in the logo set (CoinGecko/Orca attribution uses their official assets separately, §7).
+
+**Build timing.** Assets are produced at the implementation phase and must exist before demo recording — the og-image and favicon set ship with the production deploy on https://lpverdict.rectorspace.com, and the README badge goes in with the final README. No assets are generated at the docs phase.
+
 ## 2. Information architecture
 
 ```
