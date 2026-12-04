@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
+import path from "node:path";
+import { expect, it } from "vitest";
 
-describe("smoke", () => {
-  it("adds two numbers", () => {
-    expect(1 + 1).toBe(2);
-  });
+it("harness wires the fixture dir", () => {
+  expect(process.env.LPVERDICT_FIXTURE_DIR).toBe(path.resolve("fixtures"));
 });
