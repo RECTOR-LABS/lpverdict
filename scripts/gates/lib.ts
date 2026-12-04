@@ -31,6 +31,28 @@ const RPC_HOST_MARKERS = [
   ".quiknode.pro",
 ] as const;
 
+/**
+ * SOLANA_RPC_ALLOWLIST names the permitted RPC origins (comma-separated,
+ * empty-string values unset). When set, its host names are authoritative for
+ * the RPC-URL check as well: any evidence URL pointing at an allowlisted host
+ * is flagged, covering key-in-path providers without enumerating them.
+ */
+function allowlistHosts(): Set<string> {
+  const raw = env("SOLANA_RPC_ALLOWLIST");
+  if (raw === undefined) return new Set();
+  const hosts = new Set<string>();
+  for (const entry of raw.split(",")) {
+    const origin = entry.trim();
+    if (origin === "") continue;
+    try {
+      hosts.add(new URL(origin).hostname.toLowerCase());
+    } catch {
+      throw new Error(`SOLANA_RPC_ALLOWLIST entry is not an origin: "${origin}"`);
+    }
+  }
+  return hosts;
+}
+
 function secretViolations(field: string, value: string): string[] {
   const violations: string[] = [];
   const lowered = value.toLowerCase();
@@ -39,10 +61,13 @@ function secretViolations(field: string, value: string): string[] {
       violations.push(`"${field}" contains secret marker "${marker}"`);
     }
   }
+  const rpcHosts = allowlistHosts();
   for (const match of value.matchAll(/https:\/\/[^\s"'<>]+/gi)) {
     try {
       const host = new URL(match[0]).hostname.toLowerCase();
-      if (RPC_HOST_MARKERS.some((marker) => host.includes(marker))) {
+      const isRpcUrl =
+        RPC_HOST_MARKERS.some((marker) => host.includes(marker)) || rpcHosts.has(host);
+      if (isRpcUrl) {
         violations.push(`"${field}" contains an RPC URL (${host})`);
       }
     } catch {

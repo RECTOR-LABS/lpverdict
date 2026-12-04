@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +7,8 @@ import { env, runGate } from "../../scripts/gates/lib";
 import type { GateEvidence } from "../../src/schema/gate";
 
 let evidenceDir: string;
+const evidenceDirs: string[] = [];
+let allowlistBefore: string | undefined;
 
 const meta = {
   gate: "rpc-finalized",
@@ -24,18 +27,24 @@ function passingEvidence(): GateEvidence {
 }
 
 beforeEach(() => {
-  evidenceDir = path.join(tmpdir(), `lpverdict-gates-${process.pid}-${Date.now()}`);
+  evidenceDir = path.join(tmpdir(), `lpverdict-gates-${randomUUID()}`);
+  evidenceDirs.push(evidenceDir);
   mkdirSync(evidenceDir, { recursive: true });
   process.env.LPVERDICT_EVIDENCE_DIR = evidenceDir;
+  allowlistBefore = process.env.SOLANA_RPC_ALLOWLIST;
 });
 
 afterEach(() => {
   delete process.env.LPVERDICT_EVIDENCE_DIR;
+  if (allowlistBefore === undefined) delete process.env.SOLANA_RPC_ALLOWLIST;
+  else process.env.SOLANA_RPC_ALLOWLIST = allowlistBefore;
   vi.restoreAllMocks();
 });
 
 afterAll(() => {
-  rmSync(evidenceDir, { recursive: true, force: true });
+  for (const dir of evidenceDirs) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("runGate", () => {
@@ -77,6 +86,59 @@ describe("runGate", () => {
     };
 
     await expect(runGate(meta, async () => leak)).rejects.toThrow(/x-cg-pro-api-key/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("throws and writes nothing when any field contains the Turso token name", async () => {
+    const leak: GateEvidence = {
+      ...passingEvidence(),
+      failAction: "Rotate TURSO_AUTH_TOKEN and rerun the gate",
+    };
+
+    await expect(runGate(meta, async () => leak)).rejects.toThrow(/TURSO_AUTH_TOKEN/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("flags an RPC URL by host name and writes nothing", async () => {
+    const leak: GateEvidence = {
+      ...passingEvidence(),
+      measured: "endpoint https://mainnet.helius-rpc.com/?api-key=k unreachable",
+    };
+
+    await expect(runGate(meta, async () => leak)).rejects.toThrow(/RPC URL/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("flags a host listed in SOLANA_RPC_ALLOWLIST and writes nothing", async () => {
+    process.env.SOLANA_RPC_ALLOWLIST = "https://solana-mainnet.core.chainstack.com";
+    const leak: GateEvidence = {
+      ...passingEvidence(),
+      measured: "rpc call to https://solana-mainnet.core.chainstack.com/v1 failed",
+    };
+
+    await expect(runGate(meta, async () => leak)).rejects.toThrow(/RPC URL/);
+    expect(readdirSync(evidenceDir)).toHaveLength(0);
+  });
+
+  it("passes non-RPC https URLs through the sanitizer", async () => {
+    process.env.SOLANA_RPC_ALLOWLIST = "https://mainnet.helius-rpc.com";
+    const evidence: GateEvidence = {
+      ...passingEvidence(),
+      measured:
+        "per https://docs.orca.so/whirlpools the quote API returned 200 for pool whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    };
+
+    const result = await runGate(meta, async () => evidence);
+    expect(result).toBe("pass");
+    expect(readdirSync(evidenceDir)).toHaveLength(1);
+  });
+
+  it("rejects a malformed SOLANA_RPC_ALLOWLIST entry", async () => {
+    process.env.SOLANA_RPC_ALLOWLIST = "https://ok.example.com,not-an-origin";
+
+    await expect(runGate(meta, async () => passingEvidence())).rejects.toThrow(
+      /SOLANA_RPC_ALLOWLIST/,
+    );
     expect(readdirSync(evidenceDir)).toHaveLength(0);
   });
 
