@@ -56,7 +56,8 @@ function configuredRpcHosts(): Set<string> {
     try {
       hosts.add(new URL(origin).hostname.toLowerCase());
     } catch {
-      throw new Error(`${envName} entry is not a URL/origin: "${origin}"`);
+      // Credential-bearing variable: name the variable, never the value.
+      throw new Error(`${envName} is not a URL/origin`);
     }
   };
   const rpcUrl = env("SOLANA_RPC_URL");
@@ -106,7 +107,10 @@ function sanitizeValue(
   let out = value;
   for (const marker of SECRET_MARKERS) {
     const source = marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`${source}\\s*[:=]\\s*\\S`, "i").test(value)) {
+    // Optional closing quote/bracket before the separator: serialized
+    // "name + value" forms ("TURSO_AUTH_TOKEN": "…", headers={"x": "…"})
+    // are value-bearing too.
+    if (new RegExp(`${source}["'\\]]?\\s*[:=]\\s*\\S`, "i").test(value)) {
       violations.push(`"${field}" carries a value for secret "${marker}"`);
     }
     out = out.replace(new RegExp(source, "gi"), `[${marker}]`);

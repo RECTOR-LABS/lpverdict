@@ -88,11 +88,16 @@ describe("runGate", () => {
       ...passingEvidence(),
       failAction: "Roll TURSO_AUTH_TOKEN=eyJhbGciOiJIUzI1NiJ9 fake and rerun",
     };
+    const jsonLeak: GateEvidence = {
+      ...passingEvidence(),
+      measured: 'config rejected: {"x-cg-pro-api-key":"cgk_live_4f9d2c8e"}',
+    };
 
     await expect(runGate(meta, async () => coingeckoLeak)).rejects.toThrow(
       /x-cg-pro-api-key/,
     );
     await expect(runGate(meta, async () => tursoLeak)).rejects.toThrow(/TURSO_AUTH_TOKEN/);
+    await expect(runGate(meta, async () => jsonLeak)).rejects.toThrow(/x-cg-pro-api-key/);
     expect(readdirSync(evidenceDir)).toHaveLength(0);
   });
 
