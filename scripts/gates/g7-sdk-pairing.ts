@@ -5,9 +5,9 @@ import { assertWhirlpoolProgramId } from "../../src/providers/program-id";
 import type { GateEvidence } from "../../src/schema/gate";
 import { runGate } from "./lib";
 
-const DOCS_URL = "https://dev.orca.so/SDKs/Overview/";
+const DOCS_URL = "https://docs.orca.so/developers/sdks/overview";
 const PINNED_PAIRING =
-  "@orca-so/whirlpools@8.0.1 + @orca-so/whirlpools-core@3.1.1 + @orca-so/whirlpools-client@7.0.0 + @solana/kit@5.5.1";
+  "@orca-so/whirlpools@8.0.1 + @orca-so/whirlpools-core@3.1.0 + @orca-so/whirlpools-client@7.0.0 + @solana/kit@5.5.1";
 
 const meta: Omit<GateEvidence, "verdict" | "measured" | "runAtUtc"> = {
   gate: "g7-sdk-pairing",

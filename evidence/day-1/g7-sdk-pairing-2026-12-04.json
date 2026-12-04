@@ -1,9 +1,9 @@
 {
   "gate": "g7-sdk-pairing",
-  "runAtUtc": "2026-12-04T23:40:27.515Z",
+  "runAtUtc": "2026-12-04T23:58:02.207Z",
   "verdict": "pass",
   "passCriterion": "SDK pairing verified: current Kit pairing (`@solana/kit` + `@orca-so/whirlpools`) or the legacy pairing (`@orca-so/whirlpools-sdk` + `@solana/web3.js` 1.x), with the program ID asserted",
-  "measured": "@orca-so/whirlpools@8.0.1 + @orca-so/whirlpools-core@3.1.1 + @orca-so/whirlpools-client@7.0.0 + @solana/kit@5.5.1; docs: https://dev.orca.so/SDKs/Overview/ — TypeScript (Kit) row: @orca-so/whirlpools + @solana/kit",
+  "measured": "@orca-so/whirlpools@8.0.1 + @orca-so/whirlpools-core@3.1.0 + @orca-so/whirlpools-client@7.0.0 + @solana/kit@5.5.1; docs: https://docs.orca.so/developers/sdks/overview — TypeScript (Kit) row: @orca-so/whirlpools + @solana/kit",
   "failAction": "STOP: hard stop before any further task — a pairing switch is a plan amendment requiring RECTOR notification",
   "inputs": [
     "dev.orca.so docs check"

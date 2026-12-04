@@ -15,8 +15,8 @@ importers:
         specifier: 7.0.0
         version: 7.0.0(@solana/kit@5.5.1(typescript@5.9.3))
       '@orca-so/whirlpools-core':
-        specifier: 3.1.1
-        version: 3.1.1
+        specifier: 3.1.0
+        version: 3.1.0
       '@solana/kit':
         specifier: 5.5.1
         version: 5.5.1(typescript@5.9.3)
@@ -558,9 +558,6 @@ packages:
 
   '@orca-so/whirlpools-core@3.1.0':
     resolution: {integrity: sha512-PuP5II56ZHkjjVaE6C7lgQR4x+9HtyvEzUWw2hpHW+Be80MerEjqEuBpUXECTgiG+pPCp1RBzmN/1LbyAT8uAw==}
-
-  '@orca-so/whirlpools-core@3.1.1':
-    resolution: {integrity: sha512-pZqemzQrtLW214yTpc117SNGMk3KIxVw9i77DT5235TUj+v+MkX0EZcriAkDfAeVMr0Il6XKS9hTz8ynZ8lXcA==}
 
   '@orca-so/whirlpools@8.0.1':
     resolution: {integrity: sha512-4R+BhxZWRL1nVAuV0rz6MI8w+8HiUuv5PUQzEmvyy/Cj8mgfZUJxU4DvNA8E9IM3zpZRQM/sDR9Tc0jbjQvlFQ==}
@@ -3079,8 +3076,6 @@ snapshots:
       '@solana/kit': 5.5.1(typescript@5.9.3)
 
   '@orca-so/whirlpools-core@3.1.0': {}
-
-  '@orca-so/whirlpools-core@3.1.1': {}
 
   '@orca-so/whirlpools@8.0.1(@solana/kit@5.5.1(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:

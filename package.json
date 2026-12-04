@@ -16,7 +16,7 @@
   "dependencies": {
     "@orca-so/whirlpools": "8.0.1",
     "@orca-so/whirlpools-client": "7.0.0",
-    "@orca-so/whirlpools-core": "3.1.1",
+    "@orca-so/whirlpools-core": "3.1.0",
     "@solana/kit": "5.5.1",
     "next": "15.5.29",
     "react": "19.1.0",
