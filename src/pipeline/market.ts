@@ -18,9 +18,11 @@
  *   than the span, provider holes) are synthesized as `missing: true` bars
  *   with a flat forward-filled price, so the expected grid is contiguous
  *   and coverage math stays honest.
- * - **Per-run τ (§6.15)** — `tauBps = toleranceTau(oneMinuteP95Bps(bars),
- *   caps.lagCapSeconds)` computed from this pool's own loaded bars; the
- *   gate-written `r1mP95Bps` is measurement-pool evidence only.
+ * - **Per-run τ (§6.15)** — `tauBps = toleranceTau(oneMinuteP95Bps(observable
+ *   bars), caps.lagCapSeconds)` from this pool's own provider-returned bars
+ *   (synthesized missing bars carry flat zero-return prices and would
+ *   corrupt the p95); the gate-written `r1mP95Bps` is measurement-pool
+ *   evidence only.
  * - **Candle-versus-now (§7.1)** — latest *completed* close vs the current
  *   `sqrt_price`, within τ or the typed `POOL_PRICE_MISMATCH`.
  * - **Data quality (§7.3)** — named, unit-tested controls:
@@ -322,6 +324,10 @@ interface TokenPriceResponse {
 function numToDec(n: number): Dec {
   const s = String(n);
   if (/^-?\d+(\.\d+)?$/.test(s)) return s;
+  // Beyond ±1e21 both String() and toFixed() go exponential ("1e+21"); such
+  // doubles are integral, so the BigInt rendering is exact and never
+  // exponential — parseExact downstream must always accept it.
+  if (Math.abs(n) >= 1e21) return BigInt(n).toString();
   return n.toFixed(12);
 }
 
@@ -641,7 +647,7 @@ export async function loadMarketData(
   const candleFindings = validateCandles(bars);
 
   const returnedBars = bars.filter((bar) => !bar.missing);
-  if (bars.length < MIN_BARS_FOR_P95 || returnedBars.length === 0) {
+  if (returnedBars.length < MIN_BARS_FOR_P95) {
     return {
       ok: false,
       failure: {
@@ -652,8 +658,15 @@ export async function loadMarketData(
     };
   }
 
-  // Per-run τ (§6.15) from this pool's own loaded bars — never the caps' proxy value.
-  const tauBps = toleranceTau(oneMinuteP95Bps(bars), caps.lagCapSeconds);
+  // Per-run τ (§6.15) from this pool's own OBSERVABLE bars — never the
+  // caps' proxy value, and never over synthesized missing bars: their
+  // forward-filled flat prices carry zero returns that collapse p95 to the
+  // lag floor under sparse coverage (firing the candle gate before the
+  // coverage gate can classify INSUFFICIENT_HISTORY) and hole-jump pairs
+  // that inflate it under scattered holes. The toleranceTau formula is
+  // unchanged; the measured population is the provider-observed minute
+  // returns.
+  const tauBps = toleranceTau(oneMinuteP95Bps(returnedBars), caps.lagCapSeconds);
 
   // §7.1 candle-versus-now: latest completed close vs the current sqrt price.
   const currentPrice = sqrtPriceX64ToPrice(currentSqrtPriceX64, decimalsA, decimalsB);

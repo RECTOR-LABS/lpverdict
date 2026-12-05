@@ -33,6 +33,8 @@ const POOL3 = "3DpTLLwnVbLZUpy9nenjYabYYKeSJMMvGdBJcSEqnYpy"; // swapped symbols
 const POOL4 = "3HiryqfsPRqGtX68JA4BSWLmoLDD1JTprVVC7dYqWMVL"; // decimals mismatch
 const POOL5 = "3MdGdLPxHGKzJDD6ofKdLS614LmyiFZjSMo5cprqEA9h"; // temp-dir cursor set
 const POOL6 = "3RXgGq83B6phhuL5KAb5EMqEKMLkRCfe2E6y82Apwxp4"; // temp-dir stale-feed set
+const POOL7 = "3VS5vKr84wKR7bT3pfrX8HaTaMuX89mYc6QrdDUpfmUR"; // temp-dir sparse volatile set
+const POOL8 = "3ZLVZpaCxmp8XHa2LB7y2DKgqNUHq6sTBxik8QnpPa8n"; // temp-dir oversized-number set
 
 /** Injection instant: every committed market fixture is built around it. */
 const FIXED_NOW = "2026-12-05T12:00:30.000Z";
@@ -45,19 +47,16 @@ const FIXTURES_DIR = new URL("../../fixtures/coingecko/", import.meta.url).pathn
 const CAPS = loadCaps();
 
 /**
- * Chronological closes of the committed fixture's loaded bar set: 1380
- * synthesized missing bars (flat at the earliest observed open) followed by
- * the 60 real alternating bars. τ is measured over exactly these entries,
- * so the missing-bar zero returns pull the per-run p95 to zero and the τ
- * lands on the §6.15 lag floor — the provenance assertion and the 5× τ
- * gap both key off this same value.
+ * Chronological closes of the committed fixture's 60 observable bars. τ is
+ * measured over the provider-returned population only — synthesized
+ * missing bars carry flat zero-return prices that would collapse the p95 —
+ * so the provenance assertion and the 5× τ gap key off these values.
  */
-const FIXTURE_BAR_CLOSES: string[] = [
-  ...Array.from({ length: EXPECTED_MINUTES - 60 }, () => "100"),
-  ...Array.from({ length: 60 }, (_, j) => (j % 2 === 0 ? "100" : "100.03")),
-];
+const FIXTURE_REAL_CLOSES: string[] = Array.from({ length: 60 }, (_, j) =>
+  j % 2 === 0 ? "100" : "100.03",
+);
 const FIXTURE_TAU = toleranceTau(
-  oneMinuteP95Bps(FIXTURE_BAR_CLOSES.map((close) => ({ close }))),
+  oneMinuteP95Bps(FIXTURE_REAL_CLOSES.map((close) => ({ close }))),
   CAPS.lagCapSeconds,
 );
 
@@ -87,7 +86,7 @@ function fixtureClient(): CoinGeckoClient {
 }
 
 /** The committed bars, rebuilt for temp-dir fixture sets (same values). */
-function ohlcvBody(): unknown {
+function ohlcvBody(): unknown[][] {
   const rows: unknown[][] = [];
   for (let i = 0; i < 60; i++) {
     const ts = OLDEST_REAL_OPEN + (59 - i) * 60;
@@ -95,7 +94,7 @@ function ohlcvBody(): unknown {
     const o = i === 59 ? 100 : i % 2 === 0 ? 100.03 : 100;
     rows.push([ts, o, Math.max(o, c) + 0.01, Math.min(o, c) - 0.01, c, 167.5]);
   }
-  return { data: { attributes: { ohlcv_list: rows } } };
+  return rows;
 }
 
 /** The committed pool-info shape, parameterized for temp-dir fixture sets. */
@@ -114,6 +113,43 @@ function poolInfoBody(opts: { baseSymbol: string; quoteSymbol: string; baseDecim
     ],
     included: [{ attributes: { base_token_address: MINT_A, quote_token_address: MINT_B } }],
   };
+}
+
+/**
+ * Temp-dir CoinGecko fixture set for one pool: pool-info (defaults to the
+ * clean AAA/BBB body), the OHLCV pages (`rows` page 1, empty page 2), the
+ * trades page, and the address-keyed price/token-info files copied from the
+ * committed fixtures (they are pool-independent).
+ */
+async function writeTempFixtureSet(
+  dir: string,
+  pool: string,
+  rows: unknown[][],
+  opts?: { trades?: unknown; info?: unknown },
+): Promise<void> {
+  const ohlcvName = (before: number): string =>
+    `onchain_networks_solana_pools_${pool}_ohlcv_minute__aggregate_1__before_timestamp_${before}__currency_token__include_empty_intervals_true__limit_1000.json`;
+  await writeFile(
+    path.join(dir, `onchain_networks_solana_pools_${pool}_info__include_pool.json`),
+    JSON.stringify(opts?.info ?? poolInfoBody({ baseSymbol: "AAA", quoteSymbol: "BBB", baseDecimals: 6 })),
+  );
+  await writeFile(path.join(dir, ohlcvName(PAGE1_BEFORE)), JSON.stringify({ data: { attributes: { ohlcv_list: rows } } }));
+  await writeFile(
+    path.join(dir, ohlcvName(OLDEST_REAL_OPEN - 1)),
+    JSON.stringify({ data: { attributes: { ohlcv_list: [] } } }),
+  );
+  await writeFile(
+    path.join(dir, `onchain_networks_solana_pools_${pool}_trades__include_anomalous_true.json`),
+    JSON.stringify(opts?.trades ?? { data: [], cursor: null }),
+  );
+  for (const name of readdirSync(FIXTURES_DIR)) {
+    if (
+      name.startsWith("onchain_simple_networks_solana_token_price_") ||
+      name === `onchain_networks_solana_tokens_${MINT_A}_info.json`
+    ) {
+      await copyFile(path.join(FIXTURES_DIR, name), path.join(dir, name));
+    }
+  }
 }
 
 function deps(overrides?: {
@@ -160,9 +196,13 @@ describe("loadMarketData (fixture mode)", () => {
       decimalsA: 6,
       decimalsB: 9,
     });
-    // τ provenance: the same loaded bars feed oneMinuteP95Bps — never the caps' r1mP95Bps.
+    // τ provenance: the pool's own OBSERVABLE bars feed oneMinuteP95Bps —
+    // never the caps' r1mP95Bps, never the synthesized missing bars.
     expect(result.data.tauBps).toBe(
-      toleranceTau(oneMinuteP95Bps(result.data.bars), CAPS.lagCapSeconds),
+      toleranceTau(
+        oneMinuteP95Bps(result.data.bars.filter((bar) => !bar.missing)),
+        CAPS.lagCapSeconds,
+      ),
     );
     expect(result.data.tauBps).toBe(FIXTURE_TAU);
   });
@@ -303,23 +343,11 @@ describe("loadMarketData (fixture mode)", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-cursor-"));
     try {
       const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
-      const ohlcvName = (before: number): string =>
-        `onchain_networks_solana_pools_${POOL5}_ohlcv_minute__aggregate_1__before_timestamp_${before}__currency_token__include_empty_intervals_true__limit_1000.json`;
-      await writeFile(
-        path.join(dir, `onchain_networks_solana_pools_${POOL5}_info__include_pool.json`),
-        JSON.stringify(poolInfoBody({ baseSymbol: "AAA", quoteSymbol: "BBB", baseDecimals: 6 })),
-      );
-      await writeFile(path.join(dir, ohlcvName(PAGE1_BEFORE)), JSON.stringify(ohlcvBody()));
-      await writeFile(
-        path.join(dir, ohlcvName(OLDEST_REAL_OPEN - 1)),
-        JSON.stringify({ data: { attributes: { ohlcv_list: [] } } }),
-      );
-      await writeFile(
-        path.join(dir, `onchain_networks_solana_pools_${POOL5}_trades__include_anomalous_true.json`),
-        // PaginatedPage's normalized shape: a cursor outside the client's
-        // alphabet is unusable and must surface the typed failure.
-        JSON.stringify({ data: [], cursor: "###" }),
-      );
+      // PaginatedPage's normalized shape: a cursor outside the client's
+      // alphabet is unusable and must surface the typed failure.
+      await writeTempFixtureSet(dir, POOL5, ohlcvBody(), {
+        trades: { data: [], cursor: "###" },
+      });
       const result = await loadMarketData(
         { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS },
         poolState(POOL5),
@@ -337,36 +365,13 @@ describe("loadMarketData (fixture mode)", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-stale-"));
     try {
       const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
-      const ohlcvName = (before: number): string =>
-        `onchain_networks_solana_pools_${POOL6}_ohlcv_minute__aggregate_1__before_timestamp_${before}__currency_token__include_empty_intervals_true__limit_1000.json`;
-      await writeFile(
-        path.join(dir, `onchain_networks_solana_pools_${POOL6}_info__include_pool.json`),
-        JSON.stringify(poolInfoBody({ baseSymbol: "AAA", quoteSymbol: "BBB", baseDecimals: 6 })),
-      );
       // Provider four minutes behind: the newest four candles are absent
       // (flat bars keep the candle-vs-now gap at zero so only lag can fail).
       const staleRows: unknown[][] = [];
       for (let open = OLDEST_REAL_OPEN; open <= OLDEST_REAL_OPEN + 55 * 60; open += 60) {
         staleRows.unshift([open, 100, 100, 100, 100, 167.5]);
       }
-      await writeFile(
-        path.join(dir, ohlcvName(PAGE1_BEFORE)),
-        JSON.stringify({ data: { attributes: { ohlcv_list: staleRows } } }),
-      );
-      await writeFile(
-        path.join(dir, ohlcvName(OLDEST_REAL_OPEN - 1)),
-        JSON.stringify({ data: { attributes: { ohlcv_list: [] } } }),
-      );
-      await writeFile(
-        path.join(dir, `onchain_networks_solana_pools_${POOL6}_trades__include_anomalous_true.json`),
-        JSON.stringify({ data: [], cursor: null }),
-      );
-      // Address-keyed price and token-info fixtures are pool-independent — reuse committed bytes.
-      for (const name of readdirSync(FIXTURES_DIR)) {
-        if (name.startsWith("onchain_simple_networks_solana_token_price_") || name === `onchain_networks_solana_tokens_${MINT_A}_info.json`) {
-          await copyFile(path.join(FIXTURES_DIR, name), path.join(dir, name));
-        }
-      }
+      await writeTempFixtureSet(dir, POOL6, staleRows);
       const result = await loadMarketData(
         { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS, rewardMints: [MINT_R] },
         poolState(POOL6),
@@ -390,6 +395,86 @@ describe("loadMarketData (fixture mode)", () => {
       expect(failures[0]?.code).toBe("DATA_COVERAGE_INSUFFICIENT");
       expect(failures[0]?.measured).toBe("270");
       expect(failures[0]?.threshold).toBe(String(CAPS.lagCapSeconds));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("classifies coverage before the candle gate on a sparse, volatile pool", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-sparse-"));
+    try {
+      const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
+      // 2.08% coverage (30 of 1440 minutes) with violent observable swings:
+      // measured over the observable bars τ is ~1906 bps, so the ~500 bps
+      // candle-vs-now gap sits inside τ and the §6.15 coverage rows — not
+      // POOL_PRICE_MISMATCH — classify. Measured over the synthesized
+      // missing bars (the pre-fix population) p95 collapsed to zero, τ fell
+      // to the lag floor, and the candle gate fired before coverage could.
+      const volatileRows: unknown[][] = [];
+      const realCloses: string[] = [];
+      for (let j = 29; j >= 0; j--) {
+        const close = j % 2 === 0 ? 110 : 100;
+        const prev = j === 0 ? close : j % 2 === 0 ? 100 : 110;
+        volatileRows.push([OLDEST_REAL_OPEN + j * 60, prev, Math.max(prev, close) + 1, Math.min(prev, close) - 1, close, 167.5]);
+        realCloses.unshift(String(close));
+      }
+      await writeTempFixtureSet(dir, POOL7, volatileRows);
+      const gapPrice = 100 * Math.exp(500 / 10_000);
+      const result = await loadMarketData(
+        { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS, rewardMints: [MINT_R] },
+        poolState(POOL7),
+        priceToSqrtPriceX64(String(gapPrice), 6, 9),
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.tauBps).toBe(
+        toleranceTau(oneMinuteP95Bps(realCloses.map((close) => ({ close }))), CAPS.lagCapSeconds),
+      );
+      expect(Number(result.data.tauBps)).toBeGreaterThan(500);
+      expect(Number(result.data.tauBps)).toBeGreaterThan(Number(CAPS.lagCapSeconds));
+      const summary = classifyIntervals(result.data.bars, EXPECTED_MINUTES, "0.0001", "1000000000");
+      expect(Number(summary.returnedCoverage)).toBeLessThan(0.05);
+      const failures = checkThresholds({
+        returnedCoverage: summary.returnedCoverage,
+        swapCoverage: summary.swapCoverage,
+        completeWindows: result.data.completeWindows.length,
+        lagSeconds: result.data.lagSeconds,
+        caps: CAPS,
+        priceGapBps: "500",
+        tauBps: result.data.tauBps,
+      });
+      // Coverage family classifies; the candle gate never fires.
+      expect(failures[0]?.code).toBe("DATA_COVERAGE_INSUFFICIENT");
+      expect(failures[1]?.code).toBe("INSUFFICIENT_HISTORY");
+      expect(failures.every((failure) => failure.code !== "POOL_PRICE_MISMATCH")).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("renders oversized provider numbers as exact Dec strings without crashing", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-oversized-"));
+    try {
+      const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
+      // |n| ≥ 1e21 sends String() and toFixed() exponential ("3e+21");
+      // String(3e21) must never reach DecSchema as an exponent.
+      const oversizedRows: unknown[][] = [];
+      for (let open = OLDEST_REAL_OPEN; open <= OLDEST_REAL_OPEN + 29 * 60; open += 60) {
+        oversizedRows.unshift([open, 3e21, 3e21, 3e21, 3e21, 2.5e21]);
+      }
+      await writeTempFixtureSet(dir, POOL8, oversizedRows);
+      const result = await loadMarketData(
+        { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS, rewardMints: [MINT_R] },
+        poolState(POOL8),
+        priceToSqrtPriceX64("3000000000000000000000", 6, 9),
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const realBars = result.data.bars.filter((bar) => !bar.missing);
+      expect(realBars[0]?.close).toBe("3000000000000000000000");
+      expect(realBars[0]?.volumeB).toBe("2500000000000000000000");
+      expect(result.data.low7).toBe("3000000000000000000000");
+      expect(result.data.high7).toBe("3000000000000000000000");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
