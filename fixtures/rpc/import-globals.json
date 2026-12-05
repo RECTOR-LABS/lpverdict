@@ -1,0 +1,25 @@
+{
+  "slots": [
+    765
+  ],
+  "blockhashes": [
+    {
+      "blockhash": "8f77ouWsnSU5FRAV7eySrkApLLezvR5SwHsptR1FnzAZ",
+      "lastValidBlockHeight": "123456"
+    }
+  ],
+  "feesForMessage": [
+    {
+      "lamports": "5000",
+      "slotContext": 765
+    }
+  ],
+  "prioritizationFees": [
+    {
+      "prioritizationFee": 20000
+    },
+    {
+      "prioritizationFee": 50000
+    }
+  ]
+}

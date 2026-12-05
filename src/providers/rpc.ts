@@ -43,6 +43,9 @@ import { PINNED_WHIRLPOOL_PROGRAM_ID } from "@/providers/program-id";
  * - `balances`: owner → script of u64 values; a missing owner is an authoring
  *   error (write `"0"` for an empty wallet).
  * - `tokenAccounts`: owner → mint → script of u64 amounts; missing → `[]`.
+ *   Unlike the live `getTokenAccountsByOwner` (which returns token account
+ *   objects), fixture mode returns exactly one amount per read — an owner/mint
+ *   pair holding several accounts is not expressible here.
  * - `positionMints`: whirlpool → mint address list; missing → `[]`.
  * - `blockhashes`: script for `getLatestBlockhash()`; `null` entries → `null`.
  * - `feesForMessage`: script for `getFeeForMessage()`; `null` entries → `null`.
