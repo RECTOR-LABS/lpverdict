@@ -130,6 +130,20 @@ export function cmpDec(a: Dec, b: Dec): number {
 }
 
 /**
+ * `√a` rendered with `scale` fractional digits (default `DEC_SCALE`).
+ * Evaluated as the exact integer square root of the fraction behind
+ * `a`: `√(num/den)·10^scale = isqrt(num·den·10^(2·scale))/den` — so a
+ * perfect square renders exactly and any other value floors, never
+ * rounding upward past `a`.
+ */
+export function sqrtDec(a: Dec, scale: number = DEC_SCALE): Dec {
+  requireNonNegativeInt("scale", scale);
+  const { num, den } = parseExact(a);
+  if (num < BigInt(0)) throw new RangeError("sqrtDec of a negative value");
+  return render(isqrt(num * den * BigInt(10) ** BigInt(2 * scale)) / den, scale);
+}
+
+/**
  * Raw base-unit integer with `decimals` fractional digits → human `Dec`
  * (never a float). Exact while `decimals ≤ DEC_SCALE`; beyond it a raw
  * unit is smaller than 10^-18 and the value rounds half-up at `DEC_SCALE`.
