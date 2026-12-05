@@ -143,6 +143,37 @@ describe("RpcClient allowlist", () => {
   });
 });
 
+describe("RpcClient.fromEnv network mode", () => {
+  beforeEach(() => {
+    vi.stubEnv("LPVERDICT_FIXTURE_DIR", "");
+  });
+
+  it("builds a network client from SOLANA_RPC_URL and the comma-separated allowlist", async () => {
+    const { fetchMock, requests } = fakeTransport(() => 42);
+    vi.stubEnv("SOLANA_RPC_URL", "https://api.mainnet.example");
+    vi.stubEnv("SOLANA_RPC_ALLOWLIST", "https://other.example,, https://api.mainnet.example");
+    const client = RpcClient.fromEnv({ fetchImpl: fetchMock as unknown as typeof fetch });
+    await expect(client.getSlotFinalized()).resolves.toBe(42);
+    expect(requests[0]?.method).toBe("getSlot");
+  });
+
+  it("refuses a non-allowlisted SOLANA_RPC_URL through the env path", () => {
+    const { fetchMock } = fakeTransport(() => null);
+    vi.stubEnv("SOLANA_RPC_URL", "https://evil.example");
+    vi.stubEnv("SOLANA_RPC_ALLOWLIST", "https://api.mainnet.example");
+    expect(() => RpcClient.fromEnv({ fetchImpl: fetchMock as unknown as typeof fetch })).toThrow(
+      "rpc endpoint not allowlisted",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the RPC env is unset", () => {
+    vi.stubEnv("SOLANA_RPC_URL", "");
+    vi.stubEnv("SOLANA_RPC_ALLOWLIST", "");
+    expect(() => RpcClient.fromEnv()).toThrow("SOLANA_RPC_URL not set");
+  });
+});
+
 describe("RpcClient chunk consistency (getMultipleAccountsSameSlot)", () => {
   beforeEach(() => {
     vi.stubEnv("LPVERDICT_FIXTURE_DIR", "");
