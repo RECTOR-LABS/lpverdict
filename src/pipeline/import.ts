@@ -86,10 +86,15 @@ const DISCRIMINATOR_LENGTH = 8;
 export const REBALANCE_COMPUTE_UNIT_BUDGET = 400_000;
 
 /**
- * Token-2022 extension wire types, derived verbatim from the installed
- * `@solana-program/token-2022` ExtensionType enum (Codama-generated from the
- * official IDL; `dist/types/generated/types/extensionType.d.ts`) — the same
- * registry the JS SDK's own codecs decode with.
+ * Token-2022 extension wire types, in the ON-CHAIN discriminant order of the
+ * spl-token-2022 interface crate (`#[repr(u16)]`, no explicit discriminants —
+ * declaration order is the wire order; docs.rs
+ * spl-token-2022-interface `extension/mod.rs`). The installed
+ * `@solana-program/token-2022` 0.6.1's numeric `ExtensionType` enum is
+ * mis-ordered here (it puts ScaledUiAmount below MetadataPointer, impossible
+ * for append-only discriminants); that same package's `Extension` union
+ * declaration order matches the program and this table. Types beyond the
+ * registry arrive as `unknown-N` and fail closed via {@link unsupportedOf}.
  */
 const EXTENSION_NAMES: Record<number, string> = {
   0: "Uninitialized",
@@ -108,17 +113,19 @@ const EXTENSION_NAMES: Record<number, string> = {
   13: "NonTransferableAccount",
   14: "TransferHook",
   15: "TransferHookAccount",
-  16: "ConfidentialTransferFee",
+  16: "ConfidentialTransferFeeConfig",
   17: "ConfidentialTransferFeeAmount",
-  18: "ScaledUiAmountConfig",
-  19: "PausableConfig",
-  20: "PausableAccount",
-  21: "MetadataPointer",
-  22: "TokenMetadata",
-  23: "GroupPointer",
-  24: "TokenGroup",
-  25: "GroupMemberPointer",
-  26: "TokenGroupMember",
+  18: "MetadataPointer",
+  19: "TokenMetadata",
+  20: "GroupPointer",
+  21: "TokenGroup",
+  22: "GroupMemberPointer",
+  23: "TokenGroupMember",
+  24: "ConfidentialMintBurn",
+  25: "ScaledUiAmount",
+  26: "Pausable",
+  27: "PausableAccount",
+  28: "PermissionedBurn",
 };
 
 /**
@@ -147,11 +154,13 @@ const UNSUPPORTED_MINT_EXTENSIONS: Record<string, true> = {
   NonTransferableAccount: true,
   TransferHook: true,
   TransferHookAccount: true,
-  ConfidentialTransferFee: true,
+  ConfidentialTransferFeeConfig: true,
   ConfidentialTransferFeeAmount: true,
-  ScaledUiAmountConfig: true,
-  PausableConfig: true,
+  ConfidentialMintBurn: true,
+  ScaledUiAmount: true,
+  Pausable: true,
   PausableAccount: true,
+  PermissionedBurn: true,
 };
 
 export interface ParsedMint {

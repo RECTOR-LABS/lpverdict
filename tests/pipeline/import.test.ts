@@ -339,15 +339,18 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     expect(parsed.extensions).toEqual(["TransferFeeConfig", "unknown-99"]);
   });
 
-  it("hits the deny-list on TransferHook (14) and PausableConfig (19)", () => {
+  it("hits the deny-list on TransferHook (14), ConfidentialMintBurn (24), ScaledUiAmount (25) and Pausable (26)", () => {
     expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[14]])))).toContain(
       "TransferHook",
     );
-    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[19]])))).toContain(
-      "PausableConfig",
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[24]])))).toContain(
+      "ConfidentialMintBurn",
     );
-    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[18]])))).toContain(
-      "ScaledUiAmountConfig",
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[25]])))).toContain(
+      "ScaledUiAmount",
+    );
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[26]])))).toContain(
+      "Pausable",
     );
   });
 
@@ -370,9 +373,9 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     expect(unsupportedOf(unknownExtension)).toContain("unknown-99");
     const clean = parseMintAccount(baseMint(6, null));
     expect(unsupportedOf(clean)).toEqual([]);
-    // The inert metadata family stays allowed: wires 21 (MetadataPointer) and
-    // 22 (TokenMetadata) under the installed registry.
-    const metadataOnly = parseMintAccount(withExtensions(baseMint(6, null), [[21], [22]]));
+    // The inert metadata family stays allowed: wires 18 (MetadataPointer) and
+    // 19 (TokenMetadata) on the chain's discriminant order.
+    const metadataOnly = parseMintAccount(withExtensions(baseMint(6, null), [[18], [19]]));
     expect(metadataOnly.extensions).toEqual(["MetadataPointer", "TokenMetadata"]);
     expect(unsupportedOf(metadataOnly)).toEqual([]);
   });
