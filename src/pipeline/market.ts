@@ -49,8 +49,10 @@
  *
  * §6.15 coverage/threshold aggregation (returned/swap coverage, complete
  * windows, lag) stays with the engine's `checkThresholds` — this module
- * reports `coverageDays` and the τ pair it needs. `loadMarketData` gates
- * only the §7.1 checks it owns: orientation and candle-versus-now.
+ * reports `coverageDays`, the measured `lagSeconds` (age of the newest
+ * bar the provider returned, so a stale feed ages the gate) and the τ
+ * pair those rows need. `loadMarketData` gates only the §7.1 checks it
+ * owns: orientation and candle-versus-now.
  */
 
 import { address } from "@solana/kit";
@@ -133,6 +135,13 @@ export type MarketData = {
   horizonDays: number;
   horizonDisclosure: string | null;
   tauBps: Dec;
+  /**
+   * Run-level §6.15 lag row input: age of the newest bar the provider
+   * returned (candle open + 60s against the run clock). What
+   * `checkThresholds` gates against `caps.lagCapSeconds` — also the
+   * current UTC day's `coverageDays` row value.
+   */
+  lagSeconds: number;
   usdPrices: { solUsd: Dec; aUsd: Dec; bUsd: Dec; rewardUsds: Record<string, Dec> };
   /** Provenance: instant the CoinGecko price surface was fetched (§4/§7.2). */
   usdFetchedAtUtc: string;
@@ -538,14 +547,16 @@ function sevenDayExtremes(bars: Bar[], lastCompletedOpen: number): { low7: Dec; 
 /**
  * Per-UTC-day coverage over the expected grid: expected minutes per day,
  * returned (non-missing) and swap-bearing counts against them, and the
- * freshness lag — the live age of the newest completed candle for the
- * current UTC day, 0 for days that finished before the run's data edge.
+ * freshness lag — measured from the newest bar the provider actually
+ * returned, never from the wall-clock minute grid (a provider minutes
+ * behind must age the feed, and the §6.15 lag row must see it). The live
+ * lag rides the current UTC day's row; days that finished before the run's
+ * data edge carry 0.
  */
 function coverageByUtcDay(
   bars: Bar[],
   nowSec: number,
-  lastCompletedOpen: number,
-): MarketData["coverageDays"] {
+): { rows: MarketData["coverageDays"]; lagSeconds: number } {
   const dayOf = (ts: number): string => new Date(ts * 1000).toISOString().slice(0, 10);
   const rows = new Map<string, { expected: number; returned: number; swapped: number }>();
   for (const bar of bars) {
@@ -558,16 +569,23 @@ function coverageByUtcDay(
     }
     rows.set(day, row);
   }
+  const newestReturnedOpen = bars.reduce<number>(
+    (newest, bar) => (bar.missing ? newest : Math.max(newest, bar.intervalStartUtc)),
+    Number.NEGATIVE_INFINITY,
+  );
+  const lagSeconds = Math.max(0, nowSec - (newestReturnedOpen + SECONDS_PER_MINUTE));
   const currentDay = dayOf(nowSec);
-  const lagSeconds = Math.max(0, nowSec - (lastCompletedOpen + SECONDS_PER_MINUTE));
-  return [...rows.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([dayUtc, row]) => ({
-      dayUtc,
-      returnedCoverage: divDec(String(row.returned), String(row.expected)),
-      swapCoverage: divDec(String(row.swapped), String(row.expected)),
-      lagSeconds: dayUtc === currentDay ? lagSeconds : 0,
-    }));
+  return {
+    lagSeconds,
+    rows: [...rows.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([dayUtc, row]) => ({
+        dayUtc,
+        returnedCoverage: divDec(String(row.returned), String(row.expected)),
+        swapCoverage: divDec(String(row.swapped), String(row.expected)),
+        lagSeconds: dayUtc === currentDay ? lagSeconds : 0,
+      })),
+  };
 }
 
 /* ───────────────────────── anomaly sample cache ───────────────────────── */
@@ -756,6 +774,7 @@ export async function loadMarketData(
   const windows = completeWindows(bars, 7);
   const { low7, high7 } = sevenDayExtremes(bars, lastCompletedOpen);
   const horizon = resolveHorizon(bars);
+  const coverage = coverageByUtcDay(bars, nowSec);
 
   return {
     ok: true,
@@ -766,7 +785,8 @@ export async function loadMarketData(
       low7,
       high7,
       anomaly,
-      coverageDays: coverageByUtcDay(bars, nowSec, lastCompletedOpen),
+      coverageDays: coverage.rows,
+      lagSeconds: coverage.lagSeconds,
       orientation: { baseMint: mintA, quoteMint: mintB, decimalsA, decimalsB },
       horizonDays: horizon.days,
       horizonDisclosure: horizon.disclosure,

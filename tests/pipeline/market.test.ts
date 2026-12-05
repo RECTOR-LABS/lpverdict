@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -31,6 +32,7 @@ const POOL2 = "39v3grDhbkqr58rBH9XHeerKHK5fbQG1gksR7Evr4kAc"; // 5× τ price ga
 const POOL3 = "3DpTLLwnVbLZUpy9nenjYabYYKeSJMMvGdBJcSEqnYpy"; // swapped symbols
 const POOL4 = "3HiryqfsPRqGtX68JA4BSWLmoLDD1JTprVVC7dYqWMVL"; // decimals mismatch
 const POOL5 = "3MdGdLPxHGKzJDD6ofKdLS614LmyiFZjSMo5cprqEA9h"; // temp-dir cursor set
+const POOL6 = "3RXgGq83B6phhuL5KAb5EMqEKMLkRCfe2E6y82Apwxp4"; // temp-dir stale-feed set
 
 /** Injection instant: every committed market fixture is built around it. */
 const FIXED_NOW = "2026-12-05T12:00:30.000Z";
@@ -190,6 +192,7 @@ describe("loadMarketData (fixture mode)", () => {
         lagSeconds: 30,
       },
     ]);
+    expect(data.lagSeconds).toBe(30);
 
     // 60 real minutes: no complete window of any length → quantiles null, horizon falls back.
     expect(data.completeWindows).toEqual([]);
@@ -325,6 +328,68 @@ describe("loadMarketData (fixture mode)", () => {
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.failure.code).toBe("CURSOR_FAILURE");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ages the §6.15 lag row from the newest returned bar, so a stale provider fires", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-stale-"));
+    try {
+      const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
+      const ohlcvName = (before: number): string =>
+        `onchain_networks_solana_pools_${POOL6}_ohlcv_minute__aggregate_1__before_timestamp_${before}__currency_token__include_empty_intervals_true__limit_1000.json`;
+      await writeFile(
+        path.join(dir, `onchain_networks_solana_pools_${POOL6}_info__include_pool.json`),
+        JSON.stringify(poolInfoBody({ baseSymbol: "AAA", quoteSymbol: "BBB", baseDecimals: 6 })),
+      );
+      // Provider four minutes behind: the newest four candles are absent
+      // (flat bars keep the candle-vs-now gap at zero so only lag can fail).
+      const staleRows: unknown[][] = [];
+      for (let open = OLDEST_REAL_OPEN; open <= OLDEST_REAL_OPEN + 55 * 60; open += 60) {
+        staleRows.unshift([open, 100, 100, 100, 100, 167.5]);
+      }
+      await writeFile(
+        path.join(dir, ohlcvName(PAGE1_BEFORE)),
+        JSON.stringify({ data: { attributes: { ohlcv_list: staleRows } } }),
+      );
+      await writeFile(
+        path.join(dir, ohlcvName(OLDEST_REAL_OPEN - 1)),
+        JSON.stringify({ data: { attributes: { ohlcv_list: [] } } }),
+      );
+      await writeFile(
+        path.join(dir, `onchain_networks_solana_pools_${POOL6}_trades__include_anomalous_true.json`),
+        JSON.stringify({ data: [], cursor: null }),
+      );
+      // Address-keyed price and token-info fixtures are pool-independent — reuse committed bytes.
+      for (const name of readdirSync(FIXTURES_DIR)) {
+        if (name.startsWith("onchain_simple_networks_solana_token_price_") || name === `onchain_networks_solana_tokens_${MINT_A}_info.json`) {
+          await copyFile(path.join(FIXTURES_DIR, name), path.join(dir, name));
+        }
+      }
+      const result = await loadMarketData(
+        { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS, rewardMints: [MINT_R] },
+        poolState(POOL6),
+        priceToSqrtPriceX64("100", 6, 9),
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Newest returned candle closed at 1796471760 — 270s before the run
+      // clock, far past both the 59s wall-clock residue and the 118s cap.
+      expect(result.data.lagSeconds).toBe(270);
+      expect(result.data.coverageDays.at(-1)?.lagSeconds).toBe(270);
+      const failures = checkThresholds({
+        returnedCoverage: "1",
+        swapCoverage: "1",
+        completeWindows: 0,
+        lagSeconds: result.data.lagSeconds,
+        caps: CAPS,
+        priceGapBps: "0",
+        tauBps: result.data.tauBps,
+      });
+      expect(failures[0]?.code).toBe("DATA_COVERAGE_INSUFFICIENT");
+      expect(failures[0]?.measured).toBe("270");
+      expect(failures[0]?.threshold).toBe(String(CAPS.lagCapSeconds));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
