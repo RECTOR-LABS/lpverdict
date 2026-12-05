@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "id": "solana_9nEysuW9oLCZn5wDjt9TQWtmRrVxKPbTgToHWmLvF9cC",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "1.00416362400354",
+        "quote_token_price_usd": "1.0",
+        "address": "9nEysuW9oLCZn5wDjt9TQWtmRrVxKPbTgToHWmLvF9cC",
+        "name": "SOL / USDC 0.25%",
+        "pool_created_at": "2021-09-14T00:00:00Z",
+        "fdv_usd": null,
+        "market_cap_usd": null,
+        "price_change_percentage": { "m5": "0.02", "h1": "-0.05", "h24": "0.31" },
+        "transactions": {
+          "h24": { "buys": 15402, "sells": 15119, "buyers": 5204, "sellers": 5011 }
+        },
+        "volume_usd": { "h24": "76548211.774" },
+        "reserve_in_usd": "19200455.11"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "orca", "type": "dex" } }
+      }
+    }
+  ]
+}
