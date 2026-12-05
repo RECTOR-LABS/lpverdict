@@ -29,10 +29,20 @@ const SECONDS_PER_DAY = 86_400;
 /**
  * Group minute bars into nonoverlapping `windowDays`-day UTC windows and
  * keep only the complete ones: every expected minute of the window must
- * exist exactly once and none of them may be missing. Window starts sit
- * on epoch-aligned UTC boundaries (floor division by the window length),
- * independent of where the input data happens to begin; a bar whose
- * interval start is not minute-aligned is a loader bug, not data.
+ * exist exactly once and none of them may be missing.
+ *
+ * The grid is anchored at the most recent observed minute and laid
+ * backwards, so the freshest data forms the most recent window. The
+ * OHLCV loaders paginate back from `now` without boundary alignment; an
+ * epoch-aligned grid would straddle both ends of such a retention span
+ * and lose one complete window — a 28-day span would hold only three
+ * complete windows six days out of seven, defeating §6.7's four-window
+ * gate. Window starts remain exact UTC boundaries derived from the data,
+ * not from the wall clock.
+ *
+ * A bar whose interval start is not minute-aligned is a loader bug, not
+ * data. Duplicate-minute bars collapse in a keyed map and leave the
+ * window short of `expectedMinutes`, so they can never pass as complete.
  */
 export function completeWindows(bars: Bar[], windowDays: number = 7): Window[] {
   if (!Number.isInteger(windowDays) || windowDays < 1) {
@@ -43,7 +53,7 @@ export function completeWindows(bars: Bar[], windowDays: number = 7): Window[] {
   const windowSeconds = windowDays * SECONDS_PER_DAY;
   const expectedMinutes = windowSeconds / SECONDS_PER_MINUTE;
 
-  const byWindow = new Map<number, Map<number, Bar>>();
+  let anchor: number | undefined;
   for (const bar of bars) {
     const { intervalStartUtc } = bar;
     if (
@@ -54,16 +64,24 @@ export function completeWindows(bars: Bar[], windowDays: number = 7): Window[] {
         `bar intervalStartUtc must be minute-aligned epoch seconds, got ${intervalStartUtc}`,
       );
     }
+    if (anchor === undefined || intervalStartUtc > anchor) {
+      anchor = intervalStartUtc;
+    }
+  }
+  if (anchor === undefined) return [];
+
+  const byWindow = new Map<number, Map<number, Bar>>();
+  for (const bar of bars) {
+    const backMinutes = (anchor - bar.intervalStartUtc) / SECONDS_PER_MINUTE;
+    const windowIndex = Math.floor(backMinutes / expectedMinutes);
     const startUtc =
-      Math.floor(intervalStartUtc / windowSeconds) * windowSeconds;
+      anchor + SECONDS_PER_MINUTE - (windowIndex + 1) * windowSeconds;
     let minutes = byWindow.get(startUtc);
     if (!minutes) {
       minutes = new Map();
       byWindow.set(startUtc, minutes);
     }
-    // Keyed by minute: a duplicate interval collapses and leaves the
-    // window short of `expectedMinutes`, so it can never pass as complete.
-    minutes.set(intervalStartUtc, bar);
+    minutes.set(bar.intervalStartUtc, bar);
   }
 
   const windows: Window[] = [];

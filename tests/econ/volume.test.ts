@@ -5,70 +5,70 @@ import { completeWindows, feeIncomeAt, volumeQuantiles } from "@/econ/volume";
 const WINDOW_SECONDS = 7 * 86_400;
 const MINUTES_PER_WINDOW = WINDOW_SECONDS / 60;
 
-/** One bar of a window: OHLC flat, whole volume carried by minute 0. */
-function minuteBar(startUtc: number, minute: number, volumeB: string): Bar {
-  const inside = volumeB !== "0" && minute === 0;
-  return {
-    intervalStartUtc: startUtc + minute * 60,
-    open: "100",
-    high: "100",
-    low: "100",
-    close: "100",
-    volumeB: inside ? volumeB : "0",
-    empty: false,
-    missing: false,
-  };
-}
+/**
+ * Most recent observed minute of every fixture: minute-aligned but
+ * deliberately NOT on a 7-day epoch boundary — the OHLCV loader paginates
+ * back from `now` without boundary alignment, so a boundary-aligned
+ * fixture would lock in an anchoring the production span never has.
+ */
+const ANCHOR = 1_752_002_580;
 
-/** A full window of bars carrying `volumeB`; `withoutMinute` drops a bar. */
-function fullWindow(
-  startUtc: number,
-  volumeB: string,
-  withoutMinute?: number,
+/**
+ * Bars for `windowsBack` contiguous windows counted backwards from the
+ * anchor: window j covers the minute offsets `[j·MW, (j+1)·MW)` before
+ * the anchor and carries `volumes[j]` on its oldest minute. A defect
+ * drops one minute entirely (a gap) or flags it missing (loader
+ * synthesis); either must invalidate its window.
+ */
+function spanBars(
+  windowsBack: number,
+  volumes: string[],
+  defects: { window: number; drop?: number; missing?: number }[] = [],
 ): Bar[] {
   const bars: Bar[] = [];
-  for (let m = 0; m < MINUTES_PER_WINDOW; m++) {
-    if (m !== withoutMinute) bars.push(minuteBar(startUtc, m, volumeB));
+  for (let j = 0; j < windowsBack; j++) {
+    const defect = defects.find((d) => d.window === j);
+    for (let m = 0; m < MINUTES_PER_WINDOW; m++) {
+      if (defect?.drop === m) continue;
+      const volumeB = m === MINUTES_PER_WINDOW - 1 ? (volumes[j] ?? "0") : "0";
+      bars.push({
+        intervalStartUtc: ANCHOR - (j * MINUTES_PER_WINDOW + m) * 60,
+        open: "100",
+        high: "100",
+        low: "100",
+        close: "100",
+        volumeB,
+        empty: false,
+        missing: defect?.missing === m,
+      });
+    }
   }
-  return bars;
-}
-
-/** A full window where minute `missingAtMinute` was synthesized as missing. */
-function windowWithMissingBar(startUtc: number, missingAtMinute: number): Bar[] {
-  const bars = fullWindow(startUtc, "500");
-  bars[missingAtMinute] = {
-    ...bars[missingAtMinute],
-    volumeB: "0",
-    missing: true,
-  };
   return bars;
 }
 
 it("completeWindows returns only complete windows; a missing or absent minute invalidates its window", () => {
-  // Four complete windows of volumes [100, 200, 300, 400], one window
-  // holding a synthesized missing bar, one window with a bar absent
-  // entirely — both incomplete windows must never appear in the result.
-  const bars = [
-    ...fullWindow(10 * WINDOW_SECONDS, "100"),
-    ...fullWindow(11 * WINDOW_SECONDS, "200"),
-    ...windowWithMissingBar(12 * WINDOW_SECONDS, 5000),
-    ...fullWindow(13 * WINDOW_SECONDS, "300"),
-    ...fullWindow(14 * WINDOW_SECONDS, "400"),
-    ...fullWindow(15 * WINDOW_SECONDS, "999", 9000),
-  ];
+  // Six windows back from a non-aligned anchor: four complete with
+  // volumes [100, 200, 300, 400] (windows 4, 3, 1, 0 — the four most
+  // recent complete ones), one window holding a synthesized missing bar,
+  // one window with a bar absent entirely. Both incomplete windows must
+  // never appear in the result.
+  expect(ANCHOR % WINDOW_SECONDS).not.toBe(0);
+  const bars = spanBars(6, ["400", "300", "500", "200", "100", "999"], [
+    { window: 2, missing: 5000 },
+    { window: 5, drop: 9000 },
+  ]);
   const windows = completeWindows(bars);
 
   expect(windows.length).toBe(4);
   expect(windows.map((w) => w.startUtc)).toEqual([
-    10 * WINDOW_SECONDS,
-    11 * WINDOW_SECONDS,
-    13 * WINDOW_SECONDS,
-    14 * WINDOW_SECONDS,
+    ANCHOR + 60 - 5 * WINDOW_SECONDS,
+    ANCHOR + 60 - 4 * WINDOW_SECONDS,
+    ANCHOR + 60 - 2 * WINDOW_SECONDS,
+    ANCHOR + 60 - WINDOW_SECONDS,
   ]);
   for (const window of windows) {
     expect(window.bars.length).toBe(MINUTES_PER_WINDOW);
   }
-  // Window volume [100, 200, 300, 400] in ascending start order.
   expect(windows.map((w) => w.bars[0].volumeB)).toEqual([
     "100",
     "200",
@@ -78,24 +78,18 @@ it("completeWindows returns only complete windows; a missing or absent minute in
 });
 
 it("volumeQuantiles interpolates the sorted window volumes at q25/q50/q75", () => {
-  const bars = [
-    ...fullWindow(10 * WINDOW_SECONDS, "100"),
-    ...fullWindow(11 * WINDOW_SECONDS, "200"),
-    ...fullWindow(12 * WINDOW_SECONDS, "300"),
-    ...fullWindow(13 * WINDOW_SECONDS, "400"),
-  ];
-  const quantiles = volumeQuantiles(completeWindows(bars));
+  // A contiguous 28-day span that starts mid-window: exactly the four
+  // most recent complete windows, whatever the wall-clock anchor is.
+  const windows = completeWindows(spanBars(4, ["400", "300", "200", "100"]));
+  const quantiles = volumeQuantiles(windows);
 
   expect(quantiles).toEqual({ q25: "175", q50: "250", q75: "325" });
 });
 
 it("volumeQuantiles returns null below completeWindowsMin (4) complete windows", () => {
-  const bars = [
-    ...fullWindow(10 * WINDOW_SECONDS, "100"),
-    ...fullWindow(11 * WINDOW_SECONDS, "200"),
-    ...fullWindow(12 * WINDOW_SECONDS, "300"),
-  ];
-  expect(volumeQuantiles(completeWindows(bars))).toBeNull();
+  const windows = completeWindows(spanBars(3, ["300", "200", "100"]));
+  expect(windows.length).toBe(3);
+  expect(volumeQuantiles(windows)).toBeNull();
 });
 
 it("out-of-range fees: endpoint-ineligible cells project zero swap fees", () => {
