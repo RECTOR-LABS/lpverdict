@@ -19,9 +19,11 @@ import { RpcClient } from "@/providers/rpc";
 import {
   feePayerPreflight,
   importPosition,
+  medianMicroLamportsPerCu,
   parseMintAccount,
   REBALANCE_COMPUTE_UNIT_BUDGET,
   requiredLamports,
+  unsupportedOf,
 } from "@/pipeline/import";
 
 // Literals the committed fixtures encode: byte-tagged deterministic addresses
@@ -39,6 +41,8 @@ const VAULT_B = "4QQ9kc4LuCNxEXAfUnnAuRiycpY2Wj3n2NmxZDmX3s8N";
 const WALLET = "4nzpibLmcoiA1TLtpiPUKcVeNdd66AwrWpyWWfcWteiv";
 const POSITION_MINT_VALID = "3GaJ9PdK8A2ksifmERgKgVokXRAG397FAZzEbzDGx2K7";
 const POSITION_MINT_VAULT = "3LgFFMyS5zx8naGv9QkkwhD9w85pF2H5t9SNTTHpmqxE";
+const POSITION_ACCOUNT_VAULT = "2dRLchdQ9gk9KQJBpWyrd5SV84LYJUJP1Rcd4PQu88uf";
+const MINT_AUTHORITY = "7bPD6zjUDMjQJ7vweHnXcmumSJxyiJuAEeXyKRbTLczR";
 const WHIRLPOOL = "AcitKE9K8yK6YmML8PaziuYbtJAoXC77af2GqPk25VMN";
 const POSITION_ACCOUNT_VALID = "6VPVF2aGQSQUFe6NbhXyFEBgGUVGqcmUn38dnFUkFdSN";
 const WHIRLPOOL_SQRT_PRICE = BigInt("18446744073709563960");
@@ -111,9 +115,62 @@ describe("fixtures/rpc/import-*.json — synthesized from literal layouts via SD
     expect(Buffer.from(committedPosition.data).equals(Buffer.from(positionBlob))).toBe(true);
   });
 
+  it("vault-owned fixture blobs re-encode byte-identically from literal layout values", () => {
+    const vaultPositionBlob = getPositionCodec().encode({
+      whirlpool: address(WHIRLPOOL),
+      positionMint: address(POSITION_MINT_VAULT),
+      liquidity: BigInt("555000111"),
+      tickLowerIndex: -2560,
+      tickUpperIndex: 2560,
+      feeGrowthCheckpointA: BigInt(7),
+      feeOwedA: BigInt(10),
+      feeGrowthCheckpointB: BigInt(9),
+      feeOwedB: BigInt(11),
+      rewardInfos: [
+        { growthInsideCheckpoint: BigInt(1), amountOwed: BigInt(0) },
+        { growthInsideCheckpoint: BigInt(2), amountOwed: BigInt(0) },
+        { growthInsideCheckpoint: BigInt(3), amountOwed: BigInt(0) },
+      ],
+    });
+    const committedVaultPosition = manifestAccount("import-vault-owned.json", POSITION_ACCOUNT_VAULT);
+    expect(committedVaultPosition.owner).toBe(PINNED_PROGRAM);
+    expect(Buffer.from(committedVaultPosition.data).equals(Buffer.from(vaultPositionBlob))).toBe(true);
+
+    // The committed position-NFT mint: SPL base layout with a Some(authority).
+    const mintBlob = new Uint8Array(82);
+    const mintView = new DataView(mintBlob.buffer);
+    mintView.setUint32(0, 1, true); // mint authority: Some
+    mintBlob.set(getBase58Encoder().encode(MINT_AUTHORITY), 4);
+    mintView.setBigUint64(36, BigInt(1000000), true); // supply
+    mintBlob[44] = 0; // decimals
+    mintBlob[45] = 1; // initialized
+    mintView.setUint32(46, 0, true); // freeze authority: None
+    const committedVaultMint = manifestAccount("import-vault-owned.json", POSITION_MINT_VAULT);
+    expect(committedVaultMint.owner).toBe(TOKEN_PROGRAM);
+    expect(Buffer.from(committedVaultMint.data).equals(Buffer.from(mintBlob))).toBe(true);
+  });
+
   it("derives the committed pool and position accounts with the SDK", async () => {
     expect((await getPositionAddress(address(POSITION_MINT_VALID)))[0]).toBe(POSITION_ACCOUNT_VALID);
-    expect((await getWhirlpoolAddress(address(MINT_A), address(MINT_B), 64))[0]).toBe(WHIRLPOOL);
+    // The impl's exact anchor: the pool's own config under the pinned program.
+    expect(
+      (
+        await getWhirlpoolAddress(address(MINT_A), address(MINT_B), 64, {
+          programId: address(PINNED_PROGRAM),
+          configAddress: address(CONFIG),
+        })
+      )[0],
+    ).toBe(WHIRLPOOL);
+    // The config is load-bearing: a non-default Whirlpools config derives a
+    // different pool PDA, so the cross-check accepts every Orca deployment.
+    expect(
+      (
+        await getWhirlpoolAddress(address(MINT_A), address(MINT_B), 64, {
+          programId: address(PINNED_PROGRAM),
+          configAddress: address(VAULT_A),
+        })
+      )[0],
+    ).not.toBe(WHIRLPOOL);
   });
 });
 
@@ -224,20 +281,28 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     return bytes;
   }
 
-  /** Base mint + TLV frames `[type u8][len u16 LE][data]` + the AccountType terminator. */
-  function withExtensions(bytes: Uint8Array, entries: [type: number, data?: Uint8Array][]): Uint8Array {
-    const total = entries.reduce((sum, [, data]) => sum + 3 + (data?.length ?? 0), 0);
+  /**
+   * Base mint + real Token-2022 TLV frames `[type u16 LE][length u16 LE][data]`
+   * + the trailing AccountType byte (`1` = Mint). `lengthOverride` lets a row
+   * author corrupt framing the way real corrupt bytes would arrive.
+   */
+  function withExtensions(
+    bytes: Uint8Array,
+    entries: [type: number, data?: Uint8Array, lengthOverride?: number][],
+  ): Uint8Array {
+    const total = entries.reduce((sum, [, data]) => sum + 4 + (data?.length ?? 0), 0);
     const out = new Uint8Array(bytes.length + total + 1);
     out.set(bytes, 0);
+    const view = new DataView(out.buffer);
     let at = bytes.length;
-    for (const [type, data] of entries) {
+    for (const [type, data, lengthOverride] of entries) {
       const length = data?.length ?? 0;
-      out[at] = type;
-      new DataView(out.buffer).setUint16(at + 1, length, true);
-      if (data !== undefined) out.set(data, at + 3);
-      at += 3 + length;
+      view.setUint16(at, type, true);
+      view.setUint16(at + 2, lengthOverride ?? length, true);
+      if (data !== undefined) out.set(data, at + 4);
+      at += 4 + length;
     }
-    out[out.length - 1] = 3; // AccountType: Mint
+    out[out.length - 1] = 1; // AccountType: Mint
     return out;
   }
 
@@ -258,15 +323,58 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     expect(parsed.extensions).toEqual(["NonTransferable"]);
   });
 
-  it("maps extension types to SPL names and flags malformed framing fail-closed", () => {
+  it("maps extension types to SPL names, including registry-unknown types", () => {
     const transferFee = new Uint8Array(12);
     const bytes = withExtensions(baseMint(6, null), [[1, transferFee], [99]]); // 99 = unknown type
     const parsed = parseMintAccount(bytes);
-    expect(parsed.extensions).toContain("TransferFeeConfig");
-    expect(parsed.extensions).toContain("unknown-99");
+    expect(parsed.extensions).toEqual(["TransferFeeConfig", "unknown-99"]);
+  });
+
+  it("flags a TLV whose declared length overruns the account as malformed", () => {
+    const parsed = parseMintAccount(withExtensions(baseMint(6, null), [[7, undefined, 999]]));
+    expect(parsed.extensions).toEqual(["malformed"]);
+  });
+
+  it("flags trailing bytes that are not the AccountType terminator as malformed", () => {
+    const bytes = new Uint8Array(82 + 1);
+    bytes.set(baseMint(6, null), 0);
+    bytes[82] = 0xab; // neither AccountType::Mint (1) nor a TLV header
+    expect(parseMintAccount(bytes).extensions).toEqual(["malformed"]);
+  });
+
+  it("routes malformed and unknown extensions to the reject screen (fail-closed)", () => {
+    const corrupted = parseMintAccount(withExtensions(baseMint(6, null), [[7, undefined, 999]]));
+    expect(unsupportedOf(corrupted)).toContain("malformed");
+    const unknownExtension = parseMintAccount(withExtensions(baseMint(6, null), [[99]]));
+    expect(unsupportedOf(unknownExtension)).toContain("unknown-99");
+    const clean = parseMintAccount(baseMint(6, null));
+    expect(unsupportedOf(clean)).toEqual([]);
+    // Metadata pointers are inert and stay allowed.
+    const metadataOnly = parseMintAccount(withExtensions(baseMint(6, null), [[13]]));
+    expect(unsupportedOf(metadataOnly)).toEqual([]);
   });
 
   it("rejects a mint account that is too short", () => {
     expect(() => parseMintAccount(new Uint8Array(81))).toThrow();
+  });
+});
+
+describe("medianMicroLamportsPerCu — quoted priority pricing", () => {
+  it("takes the middle value of an odd-length list", () => {
+    expect(medianMicroLamportsPerCu([{ microLamportsPerCu: 50000 }, { microLamportsPerCu: 20000 }, { microLamportsPerCu: 30000 }])).toBe(30000);
+  });
+
+  it("averages the two middles when exact", () => {
+    expect(medianMicroLamportsPerCu([{ microLamportsPerCu: 20000 }, { microLamportsPerCu: 50000 }])).toBe(35000);
+  });
+
+  it("rounds an even-length odd-sum median UP so BigInt never sees a fraction", () => {
+    // (20000 + 50001) / 2 = 35000.5 → 35001; BigInt(35000.5) would throw RangeError.
+    expect(medianMicroLamportsPerCu([{ microLamportsPerCu: 50001 }, { microLamportsPerCu: 20000 }])).toBe(35001);
+    expect(medianMicroLamportsPerCu([{ microLamportsPerCu: 1 }, { microLamportsPerCu: 2 }])).toBe(2);
+  });
+
+  it("prices an empty quote list at zero", () => {
+    expect(medianMicroLamportsPerCu([])).toBe(0);
   });
 });

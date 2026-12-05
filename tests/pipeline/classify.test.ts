@@ -100,6 +100,12 @@ describe("classifyImportState — SPEC-BE §8.1 class (i)", () => {
     ).toBe("UNSUPPORTED_TOKEN_EXTENSION");
   });
 
+  it("rejects malformed extension framing surfaced by the parser (fail-closed)", () => {
+    expect(classifyImportState(validState({ unsupportedExtensions: ["malformed"] }), WALLET)).toBe(
+      "UNSUPPORTED_TOKEN_EXTENSION",
+    );
+  });
+
   it("rejects an NFT owner that differs from the supplied wallet", () => {
     expect(classifyImportState(validState(), OTHER_WALLET)).toBe("OWNER_MISMATCH");
   });

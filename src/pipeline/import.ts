@@ -80,7 +80,8 @@ const DISCRIMINATOR_LENGTH = 8;
 /**
  * Conservative import-time compute budget for one decrease/swap/increase
  * transaction, priced into the §3.5 priority-fee component. The per-arm cost
- * model (Task 17) replaces this at economics time.
+ * model (Task 17's `actionCosts`, assembled by Task 40's arms builder)
+ * replaces this at economics time.
  */
 export const REBALANCE_COMPUTE_UNIT_BUDGET = 400_000;
 
@@ -155,11 +156,13 @@ export interface ParsedMint {
 }
 
 /**
- * Parses an SPL / Token-2022 mint account: 82-byte base layout plus TLV
- * frames `[type u8][len u16 LE][data]` with a trailing `AccountType` byte
- * once extensions exist. Untrusted mint bytes never crash the pipeline —
- * malformed framing surfaces as a deny-listed extension so fail-closed
- * screening rejects the mint.
+ * Parses an SPL / Token-2022 mint account: 82-byte base layout plus extension
+ * TLV frames `[type u16 LE][length u16 LE][data]` (spl-token-2022 packs
+ * `ExtensionType` as `u16` and `Length` as `PodU16`) with a trailing
+ * `AccountType` byte (`1` = Mint) once extensions exist. Untrusted mint bytes
+ * never crash the pipeline — malformed framing surfaces as a `malformed`
+ * extension name, which {@link unsupportedOf} routes to the reject screen so
+ * fail-closed screening rejects the mint.
  */
 export function parseMintAccount(data: Uint8Array): ParsedMint {
   if (data.length < MINT_BASE_SIZE) {
@@ -178,22 +181,22 @@ export function parseMintAccount(data: Uint8Array): ParsedMint {
   while (offset < data.length) {
     const remaining = data.length - offset;
     if (remaining === 1) {
-      // The AccountType terminator: 3 = Mint. Anything else is untrusted framing.
-      if (data[offset] !== 3) extensions.push("malformed");
+      // The AccountType terminator: 1 = Mint. Anything else is untrusted framing.
+      if (data[offset] !== 1) extensions.push("malformed");
       break;
     }
-    if (remaining < 3) {
+    if (remaining < 4) {
       extensions.push("malformed");
       break;
     }
-    const type = data[offset];
-    const length = data[offset + 1] | (data[offset + 2] << 8);
-    if (offset + 3 + length > data.length) {
+    const type = data[offset] | (data[offset + 1] << 8);
+    const length = data[offset + 2] | (data[offset + 3] << 8);
+    if (offset + 4 + length > data.length) {
       extensions.push("malformed");
       break;
     }
     extensions.push(EXTENSION_NAMES[type] ?? `unknown-${type}`);
-    offset += 3 + length;
+    offset += 4 + length;
   }
   return { decimals, freezeAuthority, extensions };
 }
@@ -299,8 +302,18 @@ function discriminatorEquals(data: Uint8Array, expected: ReadonlyUint8Array): bo
   return true;
 }
 
-function unsupportedOf(parsed: ParsedMint): string[] {
-  return parsed.extensions.filter((name) => Object.hasOwn(UNSUPPORTED_MINT_EXTENSIONS, name));
+/**
+ * The §7.3 fail-closed extension filter: deny-listed names, `malformed`
+ * framing, and registry-unknown types (extensions past the compiled-in
+ * registry exist on live chains) ALL reach the reject screen.
+ */
+export function unsupportedOf(parsed: ParsedMint): string[] {
+  return parsed.extensions.filter(
+    (name) =>
+      name === "malformed" ||
+      name.startsWith("unknown-") ||
+      Object.hasOwn(UNSUPPORTED_MINT_EXTENSIONS, name),
+  );
 }
 
 function mintStateOf(mintAddress: Address, parsed: ParsedMint): MintState {
@@ -330,12 +343,16 @@ function parseTokenAccount(data: Uint8Array): ParsedTokenAccount {
   };
 }
 
-/** Median quoted µlamports/CU; an empty quote list prices priority at zero. */
-function medianMicroLamportsPerCu(fees: { microLamportsPerCu: number }[]): number {
+/**
+ * Median quoted µlamports/CU; an empty quote list prices priority at zero.
+ * Even-length lists round UP to the next integer — the requirement must never
+ * see a fraction (`BigInt(x.5)` throws) nor understate the priority.
+ */
+export function medianMicroLamportsPerCu(fees: { microLamportsPerCu: number }[]): number {
   if (fees.length === 0) return 0;
   const sorted = fees.map((fee) => fee.microLamportsPerCu).sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 === 1 ? sorted[mid] : Math.ceil((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 /**
@@ -439,8 +456,13 @@ export async function importPosition(mint: string, deps: ImportDeps): Promise<Im
   }
   const decodedPool = decodeWhirlpool(asSdkAccount(decodedPosition.whirlpool, poolData)).data;
   const feeTierIndex = decodedPool.feeTierIndexSeed[0] | (decodedPool.feeTierIndexSeed[1] << 8);
+  // Anchored to the pool's own config (any Whirlpools config is valid) under
+  // the pinned program — the §10.2 boot assertion stays the sole program pin.
   const derivedWhirlpool = (
-    await getWhirlpoolAddress(decodedPool.tokenMintA, decodedPool.tokenMintB, feeTierIndex)
+    await getWhirlpoolAddress(decodedPool.tokenMintA, decodedPool.tokenMintB, feeTierIndex, {
+      programId: address(PINNED_WHIRLPOOL_PROGRAM_ID),
+      configAddress: decodedPool.whirlpoolsConfig,
+    })
   )[0];
   if (derivedWhirlpool !== decodedPosition.whirlpool) {
     throw new Error(
