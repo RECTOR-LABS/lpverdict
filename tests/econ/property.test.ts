@@ -92,38 +92,39 @@ describe("property: rebalance conservation under random inventories (§6.13, §1
     const fractions = fc.constantFrom<Dec>("0.25", "0.5", "0.75", "1");
     const feeShifts = fc.bigInt({ min: BigInt(0), max: BigInt(1_000_000) });
 
-    fc.property(inventories, fractions, feeShifts, (k, f, feeB) => {
-      const L = BigInt(20) * k;
-      const inventoryARaw = k;
-      const inventoryBRaw = BigInt(100) * k;
+    fc.assert(
+      fc.property(inventories, fractions, feeShifts, (k, f, feeB) => {
+        const L = BigInt(20) * k;
+        const inventoryARaw = k;
+        const inventoryBRaw = BigInt(100) * k;
 
-      const quote = residualFreeQuoter(f, L)(0, 0, inventoryARaw, inventoryBRaw);
+        const quote = residualFreeQuoter(f, L)(0, 0, inventoryARaw, inventoryBRaw);
 
-      const wait = makeArm("WAIT", { liquidity: L.toString() });
-      const rebalance = makeArm("REBALANCE", {
-        liquidity: mulDec(L.toString(), f),
-        residual: {
-          a: quote.residualARaw.toString(),
-          b: quote.residualBRaw.toString(),
-        },
-      });
+        const wait = makeArm("WAIT", { liquidity: L.toString() });
+        const rebalance = makeArm("REBALANCE", {
+          liquidity: mulDec(L.toString(), f),
+          residual: {
+            a: quote.residualARaw.toString(),
+            b: quote.residualBRaw.toString(),
+          },
+        });
 
-      const carry = {
-        // A random fee amount enters both arms once and identically (§6.13),
-        // so it can never move the delta.
-        feesOwedAtPrice: feeB.toString(),
-        topUpValue: "0",
-      };
+        const carry = {
+          // A random fee amount enters both arms once and identically (§6.13),
+          // so it can never move the delta.
+          feesOwedAtPrice: feeB.toString(),
+          topUpValue: "0",
+        };
 
-      const nvWait = netValue("WAIT", CTX_AT_P0, wait, carry);
-      const nvRebalance = netValue("REBALANCE", CTX_AT_P0, rebalance, carry);
-      expect(subDec(nvRebalance, nvWait)).toBe("0");
-      // The wait arm at P0 carries the whole position: V_LP(P0; L) = 10L.
-      expect(nvWait).toBe(mulDec(L.toString(), "10"));
-    });
+        const nvWait = netValue("WAIT", CTX_AT_P0, wait, carry);
+        const nvRebalance = netValue("REBALANCE", CTX_AT_P0, rebalance, carry);
+        expect(subDec(nvRebalance, nvWait)).toBe("0");
+        // The wait arm at P0 carries the whole position plus F_owed exactly once (§6.13): V_LP(P0; L) + feeB = 10L + feeB.
+        expect(nvWait).toBe(addDec(mulDec(L.toString(), "10"), feeB.toString()));
+      }),
+    );
   });
 });
-
 /* ─────────────── Property 2: verdict dominance under randomized grids ─────────────── */
 
 const DELTA_CHOICES: readonly Dec[] = ["-5", "-1", "0", "1", "5"];
