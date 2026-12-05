@@ -26,14 +26,11 @@
  */
 
 import type { Bar } from "@/econ/tir";
+import { loadPolicy, policyNumberAsDec } from "@/econ/policy";
 import { adjustDecimals, cmpDec, DEC_SCALE, divDec, mulDec, sqrtDec, type Dec } from "@/econ/units";
 
 const Q64 = BigInt(1) << BigInt(64);
 const MINUTES_PER_DAY = 1440;
-/** §6.9 default, ratified in config/policy.json as `swapCoverageLvrMin` (Task 16). */
-const SWAP_COVERAGE_LVR_MIN = "0.8";
-/** §6.9 default, ratified in config/policy.json as `lvrMinUtcDays` (Task 16). */
-const LVR_MIN_UTC_DAYS = 3;
 
 export type LvrGate = { enabled: boolean; reason?: string };
 
@@ -143,8 +140,9 @@ export function finalValue(pathValue: Dec, lvr: Dec | null): Dec {
 
 /**
  * Coverage gate for the LVR diagnostic (§6.9, ADR-11 row 7): enabled
- * iff swap coverage over the bars' span is at least the 80% minimum
- * **and** at least three distinct UTC days carry swap data. `bars` is
+ * iff swap coverage over the bars' span is at least the ratified
+ * `swapCoverageLvrMin` **and** at least `lvrMinUtcDays` distinct UTC
+ * days carry swap data (both from `config/policy.json`). `bars` is
  * the window's expected one-minute grid as the loader produces it —
  * missing minutes are synthesized bars with `missing: true`. Coverage
  * runs over the grid's own span, so a pool younger than seven days is
@@ -154,6 +152,7 @@ export function finalValue(pathValue: Dec, lvr: Dec | null): Dec {
  * the reason text is for the receipt's `lvrGate`, never a verdict.
  */
 export function lvrCoverageGate(bars: Bar[]): LvrGate {
+  const policy = loadPolicy();
   if (bars.length === 0) {
     return { enabled: false, reason: "no swap-minute bars in the evaluation window" };
   }
@@ -171,16 +170,17 @@ export function lvrCoverageGate(bars: Bar[]): LvrGate {
   }
   const expectedMinutes = (last - first) / 60 + 1;
   const swapCoverage = divDec(String(withSwaps), String(expectedMinutes));
-  if (cmpDec(swapCoverage, SWAP_COVERAGE_LVR_MIN) < 0) {
+  const swapCoverageLvrMin = policyNumberAsDec(policy.swapCoverageLvrMin);
+  if (cmpDec(swapCoverage, swapCoverageLvrMin) < 0) {
     return {
       enabled: false,
-      reason: `swap coverage ${swapCoverage} over ${expectedMinutes} expected minutes is below the ${SWAP_COVERAGE_LVR_MIN} LVR minimum`,
+      reason: `swap coverage ${swapCoverage} over ${expectedMinutes} expected minutes is below the ${swapCoverageLvrMin} LVR minimum`,
     };
   }
-  if (utcDays.size < LVR_MIN_UTC_DAYS) {
+  if (utcDays.size < policy.lvrMinUtcDays) {
     return {
       enabled: false,
-      reason: `${utcDays.size} UTC days with swap data are below the ${LVR_MIN_UTC_DAYS}-day LVR minimum`,
+      reason: `${utcDays.size} UTC days with swap data are below the ${policy.lvrMinUtcDays}-day LVR minimum`,
     };
   }
   return { enabled: true };
