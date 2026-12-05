@@ -6,22 +6,35 @@
  * ≥99% of sampled trades must price within their candle's low/high ±0.1%,
  * and the sampled notional must reconcile within 2% of the OHLCV volume
  * over the **actual sampled sub-window** (first to last complete minute
- * containing sampled trades), never the full 24h. When a check holds,
+ * containing sampled trades), never the full 24h. When every check holds,
  * `fraction` (anomalous-notional share of the sampled notional) feeds the
  * caller's sensitivity range `[V_ohlc × (1 − fraction), V_ohlc]` — never
  * an exact subtraction. Caps or failed checks return `supported: false`
  * with typed reasons; the caller maps that to `ANOMALY_UNSUPPORTED`.
  *
- * Per-trade B notional convention: `priceBperA(t) × t.amountInRaw` with
- * the raw amount read as a fixed-unit quantity. Task 27's G3 price
- * (`(toRawB/fromRawA) × 10^(decimalsA−decimalsB)`) makes this the trade's
- * B value in one consistent scale across both input directions; the
- * caller must pass `sampledWindowVolumeB` (and `ohlcvVolumeB`) in that
- * same convention, since ratios — fraction and mismatch — are invariant
- * to the common scale but the reconciliation is not.
+ * Per-trade B notional convention: `√(priceBperA(t) × amountInRaw ×
+ * amountOutRaw)`. With `x` = the trade's B-leg raw amount and `y` = its
+ * A-leg raw amount, the caller's price is `p = (x/y) × 10^(dA−dB)` in
+ * **both** input directions (the G3 pair of formulas), so
+ * `p × in × out = x² × 10^(dA−dB)` and the root is `x × 10^((dA−dB)/2)`
+ * — true B notional times one constant `10^((dA+dB)/2)` per pool,
+ * regardless of direction or price. A `priceBperA × amountInRaw`
+ * convention would NOT be direction-agnostic (input-B trades pick up an
+ * extra raw-price factor). Ratios — `fraction` and the mismatch — are
+ * therefore exact; the caller must pass `sampledWindowVolumeB` (and
+ * `ohlcvVolumeB`) in that same scaled convention, since the reconciliation
+ * compares magnitudes while the ratios it gates are scale-invariant.
  */
 
-import { addDec, cmpDec, divDec, mulDec, subDec, type Dec } from "@/econ/units";
+import {
+  DEC_SCALE,
+  addDec,
+  cmpDec,
+  divDec,
+  mulDec,
+  subDec,
+  type Dec,
+} from "@/econ/units";
 
 /** §6.7: at most 10 pages / 3,000 trades per UTC-day-cached sample. */
 export const MAX_SAMPLE_TRADES = 3000;
@@ -32,6 +45,7 @@ const RANGE_TOLERANCE = "0.001";
 const HUNDRED = "100";
 const VALIDITY_MIN_PCT = "99";
 const MISMATCH_MAX_PCT = "2";
+const SCALE = BigInt(10) ** BigInt(DEC_SCALE);
 
 /** One anomalous-sample trade as shaped by the trade provider. */
 export type Trade = {
@@ -56,9 +70,48 @@ export type AnomalyResult = {
   reasons: string[];
 };
 
-/** Per-trade B notional under the module's fixed-unit convention. */
-function notionalB(t: Trade, priceBperA: (t: Trade) => Dec): Dec {
-  return mulDec(priceBperA(t), t.amountInRaw.toString());
+/** Exact scaled bigint behind a plain decimal `Dec` string. */
+function parseDec(s: Dec): bigint {
+  const body = s.startsWith("-") ? s.slice(1) : s;
+  const [intPart, fracPart = ""] = body.split(".");
+  const digits =
+    (intPart === "" ? "0" : intPart) +
+    fracPart.padEnd(DEC_SCALE, "0").slice(0, DEC_SCALE);
+  const scaled = BigInt(digits);
+  return s.startsWith("-") ? -scaled : scaled;
+}
+
+/** Render a value scaled by `10^DEC_SCALE` as a canonical `Dec` string. */
+function renderScale(scaled: bigint): Dec {
+  const digits = DEC_SCALE;
+  const s = scaled.toString().padStart(digits + 1, "0");
+  const intPart = s.slice(0, s.length - digits);
+  const fracPart = s.slice(-digits).replace(/0+$/, "");
+  return fracPart === "" ? intPart : `${intPart}.${fracPart}`;
+}
+
+/** Floor of the square root of a nonnegative bigint (Newton's method). */
+function isqrt(n: bigint): bigint {
+  if (n < BigInt(0)) throw new RangeError("sqrt of a negative value");
+  if (n < BigInt(2)) return n;
+  let x = n;
+  let y = (x + n / x) >> BigInt(1);
+  while (y < x) {
+    x = y;
+    y = (x + n / x) >> BigInt(1);
+  }
+  return x;
+}
+
+/**
+ * Per-trade B notional: `√(price × in × out)` at `DEC_SCALE`, the
+ * direction-agnostic scale documented on the module (floor error below
+ * one unit in the last scaled digit — negligible next to the ±0.1% and
+ * 2% gates). Leg amounts are raw base units, nonnegative by domain.
+ */
+function notionalB(t: Trade, price: Dec): Dec {
+  const q = mulDec(mulDec(price, t.amountInRaw.toString()), t.amountOutRaw.toString());
+  return renderScale(isqrt(parseDec(q) * SCALE));
 }
 
 /**
@@ -97,7 +150,8 @@ export function analyzeAnomalySample(
   let sampledNotional = "0";
   let anomalousNotional = "0";
   for (const t of sample) {
-    const notional = notionalB(t, priceBperA);
+    const price = priceBperA(t);
+    const notional = notionalB(t, price);
     sampledNotional = addDec(sampledNotional, notional);
     if (t.anomalous) {
       anomalousNotional = addDec(anomalousNotional, notional);
@@ -108,7 +162,6 @@ export function analyzeAnomalySample(
       missingCandle = true;
       continue;
     }
-    const price = priceBperA(t);
     const low = mulDec(candle.low, subDec("1", RANGE_TOLERANCE));
     const high = mulDec(candle.high, addDec("1", RANGE_TOLERANCE));
     if (cmpDec(price, low) >= 0 && cmpDec(price, high) <= 0) {
