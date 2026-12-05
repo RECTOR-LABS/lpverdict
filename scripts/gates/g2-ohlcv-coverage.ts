@@ -279,15 +279,15 @@ async function fetchHistory(
     }
     const parsed = candlesFromRows(rows, anchorSec);
     invalidRows += parsed.invalidRows;
-    const deduped = dedupeCandles(parsed.candles);
-    duplicates += deduped.duplicates;
-    all.push(...deduped.candles);
+    all.push(...parsed.candles);
     if (anchorSec - oldestOpen >= HISTORY_WINDOW_DAYS * DAY_SECONDS) break;
     if (oldestOpen >= lastOldestOpen) break;
     lastOldestOpen = oldestOpen;
     before = oldestOpen - 1;
   }
-  return { candles: all, duplicates, invalidRows, pages };
+  const deduped = dedupeCandles(all);
+  duplicates += deduped.duplicates;
+  return { candles: deduped.candles, duplicates, invalidRows, pages };
 }
 
 const CAPS_FILE = resolve(dirname(fileURLToPath(import.meta.url)), "../../config/day1-caps.json");
