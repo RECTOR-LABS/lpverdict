@@ -318,9 +318,18 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     expect(parsed.freezeAuthority).toBe(VAULT_A);
   });
 
-  it("reads extension TLVs including the trailing account type byte", () => {
-    const parsed = parseMintAccount(withExtensions(baseMint(6, null), [[7]])); // 7 = NonTransferable
-    expect(parsed.extensions).toEqual(["NonTransferable"]);
+  it("maps canonical wire types to their SDK-registry names", () => {
+    // Wire 7 is ImmutableOwner; NonTransferable lives on wire 9 — per the
+    // installed @solana-program/token-2022 ExtensionType enum.
+    expect(parseMintAccount(withExtensions(baseMint(6, null), [[7]])).extensions).toEqual([
+      "ImmutableOwner",
+    ]);
+    // Wire 9 NonTransferable: the position-mint screen maps it to its own
+    // typed reason (NON_TRANSFERABLE_POSITION via transferable=false); on
+    // A/B/reward mints it reaches this deny-list instead.
+    const nonTransferable = parseMintAccount(withExtensions(baseMint(6, null), [[9]]));
+    expect(nonTransferable.extensions).toEqual(["NonTransferable"]);
+    expect(unsupportedOf(nonTransferable)).toContain("NonTransferable");
   });
 
   it("maps extension types to SPL names, including registry-unknown types", () => {
@@ -328,6 +337,18 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     const bytes = withExtensions(baseMint(6, null), [[1, transferFee], [99]]); // 99 = unknown type
     const parsed = parseMintAccount(bytes);
     expect(parsed.extensions).toEqual(["TransferFeeConfig", "unknown-99"]);
+  });
+
+  it("hits the deny-list on TransferHook (14) and PausableConfig (19)", () => {
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[14]])))).toContain(
+      "TransferHook",
+    );
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[19]])))).toContain(
+      "PausableConfig",
+    );
+    expect(unsupportedOf(parseMintAccount(withExtensions(baseMint(6, null), [[18]])))).toContain(
+      "ScaledUiAmountConfig",
+    );
   });
 
   it("flags a TLV whose declared length overruns the account as malformed", () => {
@@ -349,8 +370,10 @@ describe("parseMintAccount — Token-2022 mint layout and extension TLV", () => 
     expect(unsupportedOf(unknownExtension)).toContain("unknown-99");
     const clean = parseMintAccount(baseMint(6, null));
     expect(unsupportedOf(clean)).toEqual([]);
-    // Metadata pointers are inert and stay allowed.
-    const metadataOnly = parseMintAccount(withExtensions(baseMint(6, null), [[13]]));
+    // The inert metadata family stays allowed: wires 21 (MetadataPointer) and
+    // 22 (TokenMetadata) under the installed registry.
+    const metadataOnly = parseMintAccount(withExtensions(baseMint(6, null), [[21], [22]]));
+    expect(metadataOnly.extensions).toEqual(["MetadataPointer", "TokenMetadata"]);
     expect(unsupportedOf(metadataOnly)).toEqual([]);
   });
 

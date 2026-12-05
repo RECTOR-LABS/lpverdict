@@ -85,66 +85,72 @@ const DISCRIMINATOR_LENGTH = 8;
  */
 export const REBALANCE_COMPUTE_UNIT_BUDGET = 400_000;
 
-/** Token-2022 extension types, named per the spl-token-2022 `ExtensionType` registry. */
+/**
+ * Token-2022 extension wire types, derived verbatim from the installed
+ * `@solana-program/token-2022` ExtensionType enum (Codama-generated from the
+ * official IDL; `dist/types/generated/types/extensionType.d.ts`) — the same
+ * registry the JS SDK's own codecs decode with.
+ */
 const EXTENSION_NAMES: Record<number, string> = {
   0: "Uninitialized",
   1: "TransferFeeConfig",
   2: "TransferFeeAmount",
-  3: "ConfidentialTransferAccount",
+  3: "MintCloseAuthority",
   4: "ConfidentialTransferMint",
-  5: "DefaultAccountState",
-  6: "ImmutableOwner",
-  7: "NonTransferable",
-  8: "InterestBearingConfig",
-  9: "CpiGuard",
-  10: "PermanentDelegate",
-  11: "NonTransferableAccount",
-  12: "MemoTransfer",
-  13: "MetadataPointer",
-  14: "TokenMetadata",
-  15: "GroupPointer",
-  16: "TokenGroup",
-  17: "ConfidentialTransferFeeConfig",
-  18: "ConfidentialTransferFeeAmount",
-  19: "TransferHook",
-  20: "TransferHookAccount",
-  21: "Witness",
-  22: "ConfidentialMintBurn",
-  23: "ScaledUiAmountConfig",
-  24: "Pausable",
-  25: "PausableAccount",
-  26: "GroupMemberPointer",
-  27: "TokenGroupMember",
+  5: "ConfidentialTransferAccount",
+  6: "DefaultAccountState",
+  7: "ImmutableOwner",
+  8: "MemoTransfer",
+  9: "NonTransferable",
+  10: "InterestBearingConfig",
+  11: "CpiGuard",
+  12: "PermanentDelegate",
+  13: "NonTransferableAccount",
+  14: "TransferHook",
+  15: "TransferHookAccount",
+  16: "ConfidentialTransferFee",
+  17: "ConfidentialTransferFeeAmount",
+  18: "ScaledUiAmountConfig",
+  19: "PausableConfig",
+  20: "PausableAccount",
+  21: "MetadataPointer",
+  22: "TokenMetadata",
+  23: "GroupPointer",
+  24: "TokenGroup",
+  25: "GroupMemberPointer",
+  26: "TokenGroupMember",
 };
 
 /**
  * Extensions LPVerdict cannot model (§7.3 token-extension checks): they alter
- * amounts, transferability or ownership semantics behind the math. Metadata
- * pointer/group extensions are inert and allowed. An extension on the
- * position NFT other than `NonTransferable` is denied as well; `NonTransferable`
- * maps to its dedicated reason instead.
+ * amounts, transferability or ownership semantics behind the math, or are
+ * account-side extensions appearing out of place on a mint. Only the inert
+ * metadata/group family (MetadataPointer, TokenMetadata, GroupPointer,
+ * TokenGroup, GroupMemberPointer, TokenGroupMember) is allowed; types beyond
+ * the registry fail closed as `unknown-N` via {@link unsupportedOf}. On the
+ * position NFT, `NonTransferable` maps to its dedicated reason instead of
+ * this list.
  */
 const UNSUPPORTED_MINT_EXTENSIONS: Record<string, true> = {
   TransferFeeConfig: true,
   TransferFeeAmount: true,
-  ConfidentialTransferAccount: true,
+  MintCloseAuthority: true,
   ConfidentialTransferMint: true,
+  ConfidentialTransferAccount: true,
   DefaultAccountState: true,
   ImmutableOwner: true,
+  MemoTransfer: true,
   NonTransferable: true,
   InterestBearingConfig: true,
   CpiGuard: true,
   PermanentDelegate: true,
   NonTransferableAccount: true,
-  MemoTransfer: true,
-  ConfidentialTransferFeeConfig: true,
-  ConfidentialTransferFeeAmount: true,
   TransferHook: true,
   TransferHookAccount: true,
-  Witness: true,
-  ConfidentialMintBurn: true,
+  ConfidentialTransferFee: true,
+  ConfidentialTransferFeeAmount: true,
   ScaledUiAmountConfig: true,
-  Pausable: true,
+  PausableConfig: true,
   PausableAccount: true,
 };
 
