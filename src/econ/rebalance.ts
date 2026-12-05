@@ -18,17 +18,20 @@
  * quoter is `orcaRangeQuoter` in `src/providers/orca-quotes.ts` (Task 37)
  * and must satisfy this exact interface.
  *
- * Denomination: `deployedValueB`, `residualValueB` and `principalValueB`
- * share one space — raw A units priced at P0 plus raw B units
- * (`rawA × P0 + rawB`). The caller derives `principalValueB` from the same
- * close-quote valuation the inventory came from, so the residual cap
- * compares like with like.
+ * Denomination: `deployedValueB` and `residualValueB` are human B values —
+ * `rawA × P0 / 10^decimalsA + rawB / 10^decimalsB` — and `principalValueB`
+ * is exactly Task 8's `V_LP(P0)`, so the §6.12 residual cap compares like
+ * with like and flags stranded value in either token at its true weight. A
+ * raw×P0 sum would instead distort the cap by 10^(decimalsA − decimalsB)
+ * whenever the residual's token mix differs from the principal's — for
+ * SOL(9)/USDC(6), by 1000×.
  */
 
 import { loadPolicy, policyNumberAsDec } from "@/econ/policy";
 import { postActionShare } from "@/econ/share";
 import {
   addDec,
+  adjustDecimals,
   cmpDec,
   mulDec,
   priceToTickIndex,
@@ -81,7 +84,11 @@ export interface RebalanceSearchInput {
   currentUpperTick: number;
   /** Pool tick spacing the candidate bounds snap to. */
   tickSpacing: number;
-  /** Current principal value `V_LP(P0)`, in the inventory's raw×P0 space. */
+  /** Token A's fractional digits, for the P0 valuation of raw amounts. */
+  decimalsA: number;
+  /** Token B's fractional digits, for the P0 valuation of raw amounts. */
+  decimalsB: number;
+  /** Current principal value `V_LP(P0)` in human B units (§6.12). */
   principalValueB: Dec;
   /** The quoter seam (fake in tests, `orcaRangeQuoter` in production). */
   quote: RangeQuoter;
@@ -161,9 +168,23 @@ export function searchRebalance(input: RebalanceSearchInput): RebalanceSearchRes
   if (input.inventoryARaw < BigInt(0) || input.inventoryBRaw < BigInt(0)) {
     throw new RangeError("inventory amounts must be nonnegative");
   }
+  if (
+    !Number.isInteger(input.decimalsA) ||
+    input.decimalsA < 0 ||
+    !Number.isInteger(input.decimalsB) ||
+    input.decimalsB < 0
+  ) {
+    throw new RangeError("decimals must be nonnegative integers");
+  }
   if (cmpDec(input.principalValueB, "0") < 0) {
     throw new RangeError("principalValueB must be nonnegative");
   }
+  // Human B value of raw amounts: A priced at P0, B taken as-is (§6.12).
+  const valueB = (rawA: bigint, rawB: bigint): Dec =>
+    addDec(
+      mulDec(input.P0, adjustDecimals(rawA, input.decimalsA)),
+      adjustDecimals(rawB, input.decimalsB),
+    );
 
   const policy = loadPolicy();
   const gridStep = policyNumberAsDec(policy.centerGridStep);
@@ -195,14 +216,8 @@ export function searchRebalance(input: RebalanceSearchInput): RebalanceSearchRes
     ) {
       throw new RangeError("quoter returned a negative amount");
     }
-    const residualValueB = addDec(
-      mulDec(input.P0, quote.residualARaw.toString()),
-      quote.residualBRaw.toString(),
-    );
-    const deployedValueB = addDec(
-      mulDec(input.P0, quote.deployedARaw.toString()),
-      quote.deployedBRaw.toString(),
-    );
+    const residualValueB = valueB(quote.residualARaw, quote.residualBRaw);
+    const deployedValueB = valueB(quote.deployedARaw, quote.deployedBRaw);
 
     const withinLiquidityCap =
       quote.liquidity > BigInt(0) && cmpDec(quote.liquidity.toString(), liquidityCapL) <= 0;

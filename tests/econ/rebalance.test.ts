@@ -23,7 +23,9 @@ import {
  * proportionally to the candidate range's token composition at P0, capped
  * per token (the quoter never mints a token the inventory lacks), and keeps
  * the remaining 2% as tokens at price. The liquidity it reports is what the
- * capped deployment supports in the range.
+ * capped deployment supports in the range. It values raw amounts directly
+ * at P0, which is only consistent at decimals 0 — the decimals-0 fixtures
+ * below keep raws human-scale.
  */
 const KEEP_RESIDUAL = "0.02";
 
@@ -135,6 +137,9 @@ describe("inventory-constrained rebalance search (SPEC-BE §6.12/§10.1)", () =>
     currentLowerTick,
     currentUpperTick,
     tickSpacing,
+    // Fixtures keep raw amounts human-scale, so valuation decimals are 0.
+    decimalsA: 0,
+    decimalsB: 0,
     currentLiquidityL,
     otherL,
     principalValueB,
@@ -269,5 +274,53 @@ describe("inventory-constrained rebalance search (SPEC-BE §6.12/§10.1)", () =>
     expect(result.bestAttempt.j).toBe(-4);
     expect(result.bestAttempt.residualValueB).toBe("20000000000");
     expect(result.bestAttempt.reason).toBe("zero post-quote liquidity");
+  });
+
+  it("caps residual at its true human weight for SOL(9)/USDC(6) decimals", () => {
+    // 10 SOL + 1000 USDC at P0 = 150: principal V_LP(P0) = 2500 USDC. A
+    // constant quoter strands A-side value on every candidate, so every j
+    // ties and j = 0 wins; the residual cap must judge the stranded SOL at
+    // its human value (rawA × P0 / 10^9), not its 10^9-weighted raw sum.
+    const solUsdc = { ...base, P0: "150", decimalsA: 9, decimalsB: 6, principalValueB: "2500" };
+    const inventoryARaw = BigInt(10) * BigInt(10) ** BigInt(9);
+    const inventoryBRaw = BigInt(1000) * BigInt(10) ** BigInt(6);
+    const strandingQuoter =
+      (residualARaw: bigint): RangeQuoter =>
+      () => ({
+        liquidity: BigInt(10) ** BigInt(12),
+        deployedARaw: inventoryARaw - residualARaw,
+        deployedBRaw: inventoryBRaw,
+        residualARaw,
+        residualBRaw: BigInt(0),
+        rentLamports: BigInt(0),
+      });
+
+    // 3 stranded SOL = 450 USDC = 18% of principal: feasible, deployed
+    // value 7 × 150 + 1000 = 2050.
+    const feasibleRun = feasible(
+      searchRebalance({
+        ...solUsdc,
+        inventoryARaw,
+        inventoryBRaw,
+        quote: strandingQuoter(BigInt(3) * BigInt(10) ** BigInt(9)),
+      }),
+    );
+    expect(feasibleRun.j).toBe(0);
+    expect(feasibleRun.quote.residualARaw).toBe(BigInt(3) * BigInt(10) ** BigInt(9));
+    expect(feasibleRun.deployedValueB).toBe("2050");
+
+    // 9 stranded SOL = 1350 USDC = 54% of principal: over the cap, with
+    // bestAttempt reporting the residual at its human value.
+    const infeasibleRun = infeasible(
+      searchRebalance({
+        ...solUsdc,
+        inventoryARaw,
+        inventoryBRaw,
+        quote: strandingQuoter(BigInt(9) * BigInt(10) ** BigInt(9)),
+      }),
+    );
+    expect(infeasibleRun.reason).toBe("REBALANCE_INFEASIBLE_RESIDUAL");
+    expect(infeasibleRun.bestAttempt.residualValueB).toBe("1350");
+    expect(infeasibleRun.bestAttempt.reason).toBe("residual above the principal cap");
   });
 });
