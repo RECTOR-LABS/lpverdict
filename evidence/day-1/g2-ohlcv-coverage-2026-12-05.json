@@ -1,0 +1,13 @@
+{
+  "gate": "g2-ohlcv-coverage",
+  "runAtUtc": "2026-12-05T03:08:02.045Z",
+  "verdict": "pass",
+  "passCriterion": "Minute-OHLCV p95 lag (≥30 one-minute samples) within cap (measured p95 + 60s, capped 300s); swap-minute coverage ≥50%; ≥28-day retention, or the largest complete horizon is measured and disclosed.",
+  "measured": "pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE via GET /onchain/networks/solana/dexes/orca/pools?page=1; lag p95 58s vs cap 118s over 30 samples: ok; swap coverage 99.97% (floor 50%): ok; returned 7d coverage 100.00%; retention 28d: ok; r1m p95 49.876772831002675 bps; pages 41, duplicate timestamps 0, invalid rows 0",
+  "failAction": "Degrade (fallback horizon disclosed in caps and evidence) or re-target before Day 7 — surface to RECTOR, never silently proceed",
+  "inputs": [
+    "pro-api.coingecko.com GET /onchain/networks/solana/dexes/orca/pools?page=1 (fallback GET /onchain/networks/solana/pools?dex=orca)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<address>/ohlcv/minute",
+    "COINGECKO_API_KEY (header only, never URL)"
+  ]
+}

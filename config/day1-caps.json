@@ -1,0 +1,12 @@
+{
+  "measuredAtUtc": "2026-12-05T03:08:02.013Z",
+  "sampleCount": 30,
+  "measuredP95LagSeconds": 58,
+  "lagCapSeconds": 118,
+  "lagCapMaxSeconds": 300,
+  "swapCoverage": 0.999702380952381,
+  "returnedCoverage7d": 1,
+  "retentionDays": 28,
+  "largestCompleteHorizonDays": null,
+  "r1mP95Bps": 49.876772831002675
+}

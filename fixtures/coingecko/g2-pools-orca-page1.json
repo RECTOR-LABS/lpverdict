@@ -1,0 +1,56 @@
+{
+  "data": [
+    {
+      "id": "solana_32gT9fomZYcs5A9pfF2YqtSp1FrUahp64FsMhPoUvvmN",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "1.00208165944741",
+        "quote_token_price_usd": "1.0",
+        "address": "32gT9fomZYcs5A9pfF2YqtSp1FrUahp64FsMhPoUvvmN",
+        "name": "SYNB / SYNQ 0.25%",
+        "pool_created_at": "2024-03-11T10:04:00Z",
+        "fdv_usd": "48123842.115",
+        "market_cap_usd": "48123842.115",
+        "price_change_percentage": { "m5": "0.01", "h1": "0.11", "h24": "-0.42" },
+        "transactions": { "h24": { "buys": 8112, "sells": 7943, "buyers": 2101, "sellers": 1988 } },
+        "volume_usd": { "h24": "19081025.0003669" },
+        "reserve_in_usd": "4558978.8435"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "orca", "type": "dex" } }
+      }
+    },
+    {
+      "id": "solana_7XbMoQVdR4TgnY1vF9xKq2sPdLnA8cHwJuStBrm5T",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.517",
+        "quote_token_price_usd": "1.0",
+        "address": "7XbMoQVdR4TgnY1vF9xKq2sPdLnA8cHwJuStBrm5T",
+        "name": "SYNB / USDC 0.05%",
+        "pool_created_at": "2025-01-20T08:00:00Z",
+        "fdv_usd": "1100231.9",
+        "market_cap_usd": "1100231.9",
+        "price_change_percentage": { "m5": "0", "h1": "0.02", "h24": "0.1" },
+        "transactions": { "h24": { "buys": 900, "sells": 870, "buyers": 300, "sellers": 288 } },
+        "volume_usd": { "h24": "88123.45" },
+        "reserve_in_usd": "210455.2"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "orca", "type": "dex" } }
+      }
+    }
+  ]
+}
