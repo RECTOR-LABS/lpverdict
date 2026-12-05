@@ -35,6 +35,7 @@ const POOL5 = "3MdGdLPxHGKzJDD6ofKdLS614LmyiFZjSMo5cprqEA9h"; // temp-dir cursor
 const POOL6 = "3RXgGq83B6phhuL5KAb5EMqEKMLkRCfe2E6y82Apwxp4"; // temp-dir stale-feed set
 const POOL7 = "3VS5vKr84wKR7bT3pfrX8HaTaMuX89mYc6QrdDUpfmUR"; // temp-dir sparse volatile set
 const POOL8 = "3ZLVZpaCxmp8XHa2LB7y2DKgqNUHq6sTBxik8QnpPa8n"; // temp-dir oversized-number set
+const POOL9 = "3dEuDKJHrcJqvygzqgPQv94v6P34Y3yMmq2ddc6p7No9"; // temp-dir findings cache set
 
 /** Injection instant: every committed market fixture is built around it. */
 const FIXED_NOW = "2026-12-05T12:00:30.000Z";
@@ -319,24 +320,54 @@ describe("loadMarketData (fixture mode)", () => {
     });
   });
 
-  it("reuses the per-UTC-day anomaly sample cache across loads", async () => {
-    const cg = fixtureClient();
-    const paginateSpy = vi.spyOn(cg, "paginate");
-    const shared = {
-      cg,
-      nowUtc: () => FIXED_NOW,
-      spanDays: SPAN_DAYS,
-      rewardMints: [MINT_R],
-    };
-    const first = await loadMarketData(shared, poolState(POOL1), priceToSqrtPriceX64("100", 6, 9));
-    expect(first.ok).toBe(true);
-    expect(paginateSpy).toHaveBeenCalledTimes(1);
-    const second = await loadMarketData(shared, poolState(POOL1), priceToSqrtPriceX64("100", 6, 9));
-    expect(second.ok).toBe(true);
-    // The second load in the same UTC day re-paginates nothing.
-    expect(paginateSpy).toHaveBeenCalledTimes(1);
-    if (!first.ok || !second.ok) return;
-    expect(second.data.anomaly).toEqual(first.data.anomaly);
+  it("reuses the per-UTC-day sample cache with its data-quality findings across loads", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lpverdict-market-cache-"));
+    try {
+      const cg = new CoinGeckoClient({ apiKey: "cg-test-key-never-in-urls", fixtureDir: dir });
+      // A stream with duplicated ids, nonmonotonic blocks and a repeated
+      // timestamp: the findings must survive the cache hit, not reset to [].
+      const tradeRow = (id: string, second: number): unknown => ({
+        id: `solana_${POOL9}_${id}`,
+        type: "trade",
+        attributes: {
+          block_timestamp: new Date((OLDEST_REAL_OPEN + second) * 1000)
+            .toISOString()
+            .replace(".000Z", "Z"),
+          from_token_address: MINT_A,
+          to_token_address: MINT_B,
+          from_token_amount: "1",
+          to_token_amount: "100",
+          is_anomalous: false,
+        },
+      });
+      const trades = [
+        tradeRow("b", 45),
+        tradeRow("a", 15),
+        tradeRow("a", 30), // id repeat + newer-than-predecessor
+        tradeRow("c", 45), // shares b's block time
+      ];
+      await writeTempFixtureSet(dir, POOL9, ohlcvBody(), { trades: { data: trades, cursor: null } });
+      const paginateSpy = vi.spyOn(cg, "paginate");
+      const shared = { cg, nowUtc: () => FIXED_NOW, spanDays: SPAN_DAYS, rewardMints: [MINT_R] };
+      const first = await loadMarketData(shared, poolState(POOL9), priceToSqrtPriceX64("100", 6, 9));
+      expect(first.ok).toBe(true);
+      expect(paginateSpy).toHaveBeenCalledTimes(1);
+      if (!first.ok) return;
+      expect(first.data.dataQuality.tradeFindings).toEqual([
+        "duplicate_trade_id_1",
+        "nonmonotonic_block_time_2",
+        "repeated_timestamp_1",
+      ]);
+      const second = await loadMarketData(shared, poolState(POOL9), priceToSqrtPriceX64("100", 6, 9));
+      expect(second.ok).toBe(true);
+      // The second load in the same UTC day re-paginates nothing.
+      expect(paginateSpy).toHaveBeenCalledTimes(1);
+      if (!first.ok || !second.ok) return;
+      expect(second.data.dataQuality).toEqual(first.data.dataQuality);
+      expect(second.data.anomaly).toEqual(first.data.anomaly);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("surfaces an unusable trade cursor as the typed CURSOR_FAILURE", async () => {

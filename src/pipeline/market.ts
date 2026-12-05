@@ -599,9 +599,11 @@ function coverageByUtcDay(
 /**
  * §7.2: the bounded anomalous-trade sample refreshes once per UTC day, so
  * the derived result is cached in-process per pool and day — a re-load in
- * the same UTC day never re-paginates trades.
+ * the same UTC day never re-paginates trades. The §7.3 stream findings are
+ * cached with it: a cache hit must reproduce the same MarketData as the
+ * load that populated it, findings included.
  */
-const anomalyCache = new Map<string, AnomalyResult>();
+const anomalyCache = new Map<string, { anomaly: AnomalyResult; tradeFindings: string[] }>();
 
 export function resetAnomalySampleCache(): void {
   anomalyCache.clear();
@@ -683,9 +685,10 @@ export async function loadMarketData(
   // Anomaly sample (§6.7): per-UTC-day cache, 10-page bound inside the client.
   const utcDay = nowIso.slice(0, 10);
   const cacheKey = `${pool.address}:${utcDay}`;
-  let anomaly = anomalyCache.get(cacheKey);
-  let tradeFindings: string[] = [];
-  if (anomaly === undefined) {
+  const cachedSample = anomalyCache.get(cacheKey);
+  let anomaly: AnomalyResult;
+  let tradeFindings: string[];
+  if (cachedSample === undefined) {
     let tradesRaw: unknown[];
     try {
       tradesRaw = await deps.cg.paginate<unknown>(
@@ -736,7 +739,10 @@ export async function loadMarketData(
       mulDec(sumVolume(bars), matchScale),
       mulDec(sumVolume(subWindow), matchScale),
     );
-    anomalyCache.set(cacheKey, anomaly);
+    anomalyCache.set(cacheKey, { anomaly, tradeFindings });
+  } else {
+    anomaly = cachedSample.anomaly;
+    tradeFindings = cachedSample.tradeFindings;
   }
 
   // USD price surface at the run's provenance instant (§7.1, §6.11).
