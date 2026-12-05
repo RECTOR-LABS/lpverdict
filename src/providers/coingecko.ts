@@ -114,7 +114,9 @@ function ttlForRequest(path: string, params?: Record<string, string>): number {
     return pinsCompletedWindow ? TTL_24H_MS : TTL_15S_MS;
   }
   if (p.includes("trades")) return TTL_10S_MS;
-  if (/(^|\/)dexes(\/|$)/.test(p) || /(^|\/)networks\/?$/.test(p)) return TTL_24H_MS;
+  // 24h applies only to paths ending at the metadata segment; deeper paths
+  // (e.g. networks/{network}/dexes/{dex}/pools) are current composition data.
+  if (/(^|\/)dexes\/?$/.test(p) || /(^|\/)networks\/?$/.test(p)) return TTL_24H_MS;
   return TTL_15S_MS;
 }
 

@@ -21,6 +21,7 @@ const createdFixtureDirs: string[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   await Promise.all(
     createdFixtureDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
   );
@@ -62,6 +63,50 @@ describe("CoinGeckoClient network mode (stubbed fetch)", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(second).toEqual(first);
+  });
+
+  // Fake timers drive the cache clock deterministically: advance past the
+  // 15s current-data TTL but stay far inside 24h, then watch which endpoint
+  // refetches.
+  it("expires current composition paths after the 15s TTL", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => jsonResponse({ data: [{ id: "pool" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new CoinGeckoClient({ apiKey: TEST_API_KEY });
+
+    for (const pathName of ["networks/solana/pools", "networks/solana/dexes/orca/pools"]) {
+      await client.get(pathName);
+      vi.advanceTimersByTime(16_000); // beyond the 15s current-data TTL
+      await client.get(pathName);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      fetchMock.mockClear();
+    }
+  });
+
+  it("keeps the dexes list cached at the 24h TTL", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => jsonResponse({ data: [{ id: "orca" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new CoinGeckoClient({ apiKey: TEST_API_KEY });
+
+    await client.get("networks/solana/dexes");
+    vi.advanceTimersByTime(60 * 60 * 1000); // 1 hour: past 15s, well within 24h
+    await client.get("networks/solana/dexes");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the networks list cached at the 24h TTL", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => jsonResponse({ data: [{ id: "solana" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new CoinGeckoClient({ apiKey: TEST_API_KEY });
+
+    await client.get("networks");
+    vi.advanceTimersByTime(60 * 60 * 1000); // 1 hour: past 15s, well within 24h
+    await client.get("networks");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // Real timers by design: the test measures genuine in-flight overlap of a
