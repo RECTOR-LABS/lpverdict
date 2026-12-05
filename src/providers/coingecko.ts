@@ -131,6 +131,10 @@ function canonicalQuery(params?: Record<string, string>): string {
     .join("&");
 }
 
+function cacheKeyFor(pathName: string, params?: Record<string, string>): string {
+  return `${pathName}?${canonicalQuery(params)}`;
+}
+
 function fixtureStem(pathName: string, params?: Record<string, string>): string {
   const base = pathName.replace(/\//g, "_");
   const pairs = normalizedPairs(params)
@@ -268,7 +272,7 @@ export class CoinGeckoClient {
     const normalizedPath = normalizePath(path);
     if (this.fixtureDir !== null) return this.readFixture<T>(normalizedPath, params);
 
-    const key = `${normalizedPath}?${canonicalQuery(params)}`;
+    const key = cacheKeyFor(normalizedPath, params);
     const now = Date.now();
     const cached = this.cache.get(key);
     if (cached !== undefined && cached.expiresAtMs > now) return cached.value as T;
@@ -317,16 +321,27 @@ export class CoinGeckoClient {
       try {
         page = await this.get<PaginatedPage<T>>(normalizedPath, pageParams);
       } catch (error) {
+        const rejectedCursor =
+          cursor !== null && error instanceof CoinGeckoHttpError && error.status === 400;
+        if (!rejectedCursor) throw error;
+        if (restarted) {
+          // The restart already produced a fresh page-1 cursor and it was
+          // rejected too: the lineage is unusable — surface the typed
+          // failure the pipeline maps to CURSOR_FAILURE (SPEC-BE §7.2).
+          throw new CursorFailureError(
+            `coingecko pagination cursor rejected after restart for ${normalizedPath}`,
+          );
+        }
         // An expired cursor typically comes back as a 400: restart the page
-        // set once with a fresh cursor instead of treating a partial page as
-        // complete (SPEC-BE §7.2).
-        const expiredCursor =
-          cursor !== null && !restarted && error instanceof CoinGeckoHttpError && error.status === 400;
-        if (!expiredCursor) throw error;
+        // set once from page 1 rather than treating a partial page as
+        // complete (SPEC-BE §7.2). Evict the cached page 1 first — replaying
+        // it within TTL would return the same dead cursor and the restart
+        // could never reach the network.
         restarted = true;
         cursor = null;
         items.length = 0;
         pagesFetched = 0;
+        this.cache.delete(cacheKeyFor(normalizedPath, params));
         continue;
       }
       const rows = page?.data;
@@ -344,7 +359,8 @@ export class CoinGeckoClient {
         );
       }
       if (cursor !== null && verdict.cursor === cursor) {
-        // No progress: the cursor looped. Restart once; a repeat is fatal.
+        // No progress: the cursor looped. Restart once — evicting the cached
+        // page 1 as above, or the replay would loop again; a repeat is fatal.
         if (restarted) {
           throw new CursorFailureError(
             `coingecko pagination cursor stopped advancing for ${normalizedPath}`,
@@ -354,6 +370,7 @@ export class CoinGeckoClient {
         cursor = null;
         items.length = 0;
         pagesFetched = 0;
+        this.cache.delete(cacheKeyFor(normalizedPath, params));
         continue;
       }
       cursor = verdict.cursor;

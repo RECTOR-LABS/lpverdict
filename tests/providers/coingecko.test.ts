@@ -154,6 +154,27 @@ describe("CoinGeckoClient network mode (stubbed fetch)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("restarts from a refetched page 1 on a rejected cursor, then surfaces CursorFailureError", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("cursor=")) {
+        return jsonResponse({ error: "cursor rejected" }, { status: 400 });
+      }
+      return jsonResponse({ data: [{ id: "pool-1" }], cursor: "c1" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new CoinGeckoClient({ apiKey: TEST_API_KEY });
+
+    const outcome = client.paginate<{ id: string }>("networks/solana/pools");
+
+    await expect(outcome).rejects.toBeInstanceOf(CursorFailureError);
+    // Page 1 was walked twice (cache evicted at the restart), page 2 was
+    // attempted once per walk: p1, p2(400), p1, p2(400) — then typed failure.
+    const page1Calls = fetchMock.mock.calls.filter(([input]) => !String(input).includes("cursor="));
+    expect(page1Calls).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it("projects GET /key into the typed quota shape", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({
