@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { DisclaimerFooter } from "@/components/layout/disclaimer-footer";
 import { Toaster } from "@/components/ui/sonner";
 
 import "./globals.css";
@@ -23,8 +24,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className={`${inter.variable} font-sans antialiased`}>
-        {children}
+      <body className={`${inter.variable} flex min-h-screen flex-col font-sans antialiased`}>
+        <div className="flex flex-1 flex-col">{children}</div>
+        <DisclaimerFooter />
         <Toaster />
       </body>
     </html>
