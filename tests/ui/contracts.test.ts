@@ -11,6 +11,8 @@ import {
   parseVerdictReceipt,
   parseVerdictResponse,
 } from "@/schema/receipt";
+import { subDec, type Dec } from "@/econ/units";
+import { decideVerdict } from "@/econ/verdict";
 
 /**
  * The FE contract fixture set (Task 46, SPEC-FE §8): every later UI test
@@ -90,7 +92,46 @@ describe("FE contract fixtures parse with the shared zod schemas", () => {
   it("every named verdict receipt fixture parses as a VerdictReceipt", () => {
     for (const name of RECEIPT_FIXTURES) {
       const fixture = readFileSync(path.join(RECEIPTS_DIR, name), "utf8");
-      expect(() => parseVerdictReceipt(JSON.parse(fixture)), name).not.toThrow();
+      const receipt = parseVerdictReceipt(JSON.parse(fixture));
+      expect(receipt.modelVersion, name).toBe("lpverdict-orca-clmm-v1");
+    }
+  });
+
+  it("every receipt cell derives its deltas from its netValue records", () => {
+    for (const name of RECEIPT_FIXTURES) {
+      const fixture = readFileSync(path.join(RECEIPTS_DIR, name), "utf8");
+      const receipt = parseVerdictReceipt(JSON.parse(fixture));
+      for (const cell of receipt.cells) {
+        for (const action of ["REBALANCE", "REDUCE", "EXIT"] as const) {
+          expect(cell.delta[action], `${name} @ ${cell.price} delta.${action}`).toBe(
+            subDec(cell.netValue[action] as Dec, cell.netValue.WAIT as Dec),
+          );
+        }
+      }
+    }
+  });
+
+  it("every receipt's verdict fields re-derive from its cells under the §6.14 rule", () => {
+    for (const name of RECEIPT_FIXTURES) {
+      const fixture = readFileSync(path.join(RECEIPTS_DIR, name), "utf8");
+      const receipt = parseVerdictReceipt(JSON.parse(fixture));
+      const decision = decideVerdict({
+        cells: receipt.cells,
+        perArmReasons: receipt.perArmReasons,
+        // evaluatePolicy raises ACTIVE_SHARE_UNSUPPORTED exactly when it
+        // blocks (verdict.ts), so the receipt's warnings carry the policy.
+        policy: {
+          warnings: receipt.warnings,
+          rebalanceBlocked: receipt.warnings.includes("ACTIVE_SHARE_UNSUPPORTED"),
+        },
+        policyExitAllowed: false,
+      });
+      expect(`${decision.outcome}/${decision.confidence}`, name).toBe(
+        `${receipt.outcome}/${receipt.confidence}`,
+      );
+      expect(decision.selectedAction, name).toBe(receipt.selectedAction);
+      expect(decision.inspectTarget, name).toBe(receipt.inspectTarget);
+      expect(decision.failingCells, name).toEqual(receipt.failingCells);
     }
   });
 
@@ -121,6 +162,10 @@ describe("FE contract fixtures parse with the shared zod schemas", () => {
       const copy = corruptedCopy(name, drop("outcome"));
       expect(() => parseVerdictReceipt(JSON.parse(readFileSync(copy, "utf8")))).toThrow();
     }
+    // The §8-named standalone typed failure corrupts like its typed-failures
+    // sibling, so the duplicate cannot drift unguarded.
+    const namedFailure = corruptedCopy("reward-valuation-unsupported.json", drop("next"));
+    expect(() => parseTypedFailure(JSON.parse(readFileSync(namedFailure, "utf8")))).toThrow();
     const inspect = corruptedCopy("inspect-exit-receipt.json", drop("slot"));
     expect(() => parseInspectReceipt(JSON.parse(readFileSync(inspect, "utf8")))).toThrow();
   });
