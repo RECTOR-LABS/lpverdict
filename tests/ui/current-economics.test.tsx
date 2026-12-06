@@ -41,8 +41,8 @@ describe("current-economics screen (SPEC-UIUX §4 screen 5)", () => {
     // Position amounts and exposures, verbatim receipt strings with units.
     expect(screen.getByText("31.74378539 A")).toBeInTheDocument();
     expect(screen.getByText("19,107.183441 B")).toBeInTheDocument();
-    expect(screen.getByText("0.624251 %")).toBeInTheDocument();
-    expect(screen.getByText("0.375749 %")).toBeInTheDocument();
+    expect(screen.getByText("62.4251 %")).toBeInTheDocument();
+    expect(screen.getByText("37.5749 %")).toBeInTheDocument();
 
     // Pool price and range bounds in B per A.
     expect(screen.getByText("1,000 B/A")).toBeInTheDocument();
