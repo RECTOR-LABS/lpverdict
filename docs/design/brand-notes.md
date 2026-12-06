@@ -15,7 +15,7 @@ render honestly at that size as text (the §1b floor applies to the monogram).
 
 - **Design grid:** every asset draws on the 24-unit grid; all path coordinates
   are integers (`tests/ui/brand-svg.test.ts` enforces the integer grid and the
-  24-unit band: viewBox height 24, marks square 24×24, lockup 132×24,
+  24-unit band: viewBox height 24, marks square 24×24, lockup 136×24,
   wordmark 100×24).
 - **Wordmark** (`lpverdict-wordmark.svg`): "LPVerdict" hand-drawn as outline
   geometry — no `<text>`, no webfont dependency. Blocky/condensed geometric

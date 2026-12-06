@@ -151,8 +151,21 @@ describe("brand SVG assets (SPEC-UIUX §1b)", () => {
     const doc = parse("lpverdict-lockup.svg");
     const groups = doc.querySelectorAll("g");
     expect(groups.length, "lockup needs a mark group and a wordmark group").toBeGreaterThanOrEqual(2);
-    const width = Number(rootOf(doc).getAttribute("viewBox")?.split(/\s+/)[2]);
-    expect(width, "lockup extends past the mark plus wordmark extent").toBeGreaterThanOrEqual(24 + 96);
+    const [width, height] = (rootOf(doc).getAttribute("viewBox") ?? "").split(/\s+/).slice(2).map(Number);
+    expect(height, "lockup shares the 24-unit band").toBe(24);
+    // The band must reach the wordmark's true extent — translate x + wordmark
+    // width — or the root viewport clips the final glyph (r1: viewBox 132
+    // sheared the t crossbar at x 132–136).
+    const wordmarkWidth = Number(
+      (rootOf(parse("lpverdict-wordmark.svg")).getAttribute("viewBox") ?? "").split(/\s+/)[2],
+    );
+    const translate = [...doc.querySelectorAll("g[transform]")]
+      .map((g) => g.getAttribute("transform") ?? "")
+      .find((t) => t.startsWith("translate"));
+    const offsetX = translate ? Number(translate.match(/translate\(\s*(\d+(?:\.\d+)?)/)?.[1]) : NaN;
+    expect(width, `lockup must not clip the wordmark (content extends to x=${offsetX + wordmarkWidth})`).toBeGreaterThanOrEqual(
+      offsetX + wordmarkWidth,
+    );
   });
 
   it("meets WCAG AA (≥4.5:1) for the token ink pairs the assets inherit", () => {
@@ -167,9 +180,9 @@ describe("brand SVG assets (SPEC-UIUX §1b)", () => {
       const rad = (H * Math.PI) / 180;
       const a = C * Math.cos(rad);
       const b = C * Math.sin(rad);
-      const l = Math.cbrt(L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-      const m = Math.cbrt(L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-      const s = Math.cbrt(L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+      const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+      const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
       const gam = (x: number): number => {
         const c = Math.max(0, Math.min(1, x));
         return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
@@ -192,5 +205,16 @@ describe("brand SVG assets (SPEC-UIUX §1b)", () => {
     const light = ratio(srgb(token("foreground")), srgb(token("background")));
     expect(light, `light paper ink ${light.toFixed(2)}:1 below AA`).toBeGreaterThanOrEqual(4.5);
     expect(dark, `dark terminal ink ${dark.toFixed(2)}:1 below AA`).toBeGreaterThanOrEqual(4.5);
+    // The oklab inverse must CUBE the LMS′ values. A cube-root form is a
+    // floating-point identity (r1: cbrt(x)**3 ≡ x) that feeds uncubed values
+    // into the matrix and inflates failing pairs to fake passes — a true
+    // 3.50:1 pair computed as 11.00:1. Pin the true value so the collapse can
+    // never return, and confirm the pair sits below AA as it must.
+    const midGrayOnBlack = ratio(srgb([0.5, 0, 0]), srgb([0, 0, 0]));
+    expect(
+      Math.abs(midGrayOnBlack - 3.5),
+      `oklch(0.5 0 0) on oklch(0 0 0) measured ${midGrayOnBlack.toFixed(2)}:1 — Ottosson inverse is not cubing the LMS′ values (true 3.50:1)`,
+    ).toBeLessThan(0.05);
+    expect(midGrayOnBlack, "deliberately non-conforming pair certified as passing").toBeLessThan(4.5);
   });
 });
