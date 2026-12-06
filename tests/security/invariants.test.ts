@@ -17,11 +17,16 @@
  *  5. the route surface stays `nodejs`-runtime with a declared `maxDuration`
  *     on every route that runs pipeline work;
  *  6. a malformed fixture `scenario` name is the typed `InvalidScenarioError`,
- *     mapped to 400 — never a message string-match.
+ *     mapped to 400 — never a message string-match;
+ *  7. the client bundle stays render-only and secret-free (Task 56, SPEC-FE
+ *     §8/§10): the source-level walker keeps the `"use client"` import graph
+ *     out of the economics kernel, no source ships an inline event handler,
+ *     and the built `.next/static` output carries no env-var-shaped patterns.
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -387,5 +392,106 @@ describe("fixture scenario rejection", () => {
     } catch (error) {
       expect((error as HttpError).status).toBe(400);
     }
+  });
+});
+
+/* ───────────── client bundle hygiene (Task 56, SPEC-FE §8/§10) ───────────── */
+
+const STATIC_ROOT = path.join(REPO_ROOT, ".next", "static");
+const WALKER = path.join(REPO_ROOT, "scripts", "check-render-only.mts");
+
+/** Runs the render-only walker as its script; the positional argument is the audited root. */
+function runRenderOnly(args: string[]): { status: number; stdout: string; stderr: string } {
+  try {
+    const stdout = execFileSync(process.execPath, [WALKER, ...args], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { status: 0, stdout, stderr: "" };
+  } catch (error) {
+    const failure = error as { status: number | null; stdout: string; stderr: string };
+    return { status: failure.status ?? -1, stdout: failure.stdout ?? "", stderr: failure.stderr ?? "" };
+  }
+}
+
+// Lowercase attribute forms only: React's synthetic `onClick={…}` prop is
+// component code, not an inline HTML event handler — the §10 grep targets
+// the markup forms a nonce policy would block.
+const INLINE_HANDLER_PATTERN = /\b(?:onclick|onerror|onload)=/;
+
+/** Env-var-shaped patterns (SPEC-FE §10) — never bare tokens like `RPC`. */
+const SECRET_BUNDLE_PATTERNS: ReadonlyArray<[name: string, pattern: RegExp]> = [
+  ["process.env.", /process\.env\./],
+  ["COINGECKO_", /COINGECKO_/],
+  ["HELIUS_", /HELIUS_/],
+  ["RPC_URL", /RPC_URL/],
+];
+
+/** Secret-pattern scan of one file set; mirrored by the e2e lane's bundle gate. */
+function secretPatternOffenders(files: string[]): string[] {
+  const offenders: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    for (const [name, pattern] of SECRET_BUNDLE_PATTERNS) {
+      if (pattern.test(text)) offenders.push(`${file}: ${name}`);
+    }
+  }
+  return offenders;
+}
+
+describe("client bundle hygiene", () => {
+  it("ships no inline event handler anywhere under src/", () => {
+    const files = sourceFiles(SRC_ROOT);
+    expect(files.length).toBeGreaterThan(0);
+    const offenders: string[] = [];
+    for (const file of files) {
+      if (INLINE_HANDLER_PATTERN.test(readFileSync(file, "utf8"))) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("client bundle imports no kernel code (render-only walker)", () => {
+    const run = runRenderOnly([SRC_ROOT]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain("clean");
+  });
+
+  it("the walker flags a bait client file importing kernel code", () => {
+    const baitRoot = mkdtempSync(path.join(tmpdir(), "lpverdict-render-only-bait-"));
+    try {
+      mkdirSync(path.join(baitRoot, "client"), { recursive: true });
+      mkdirSync(path.join(baitRoot, "econ"), { recursive: true });
+      writeFileSync(
+        path.join(baitRoot, "client", "bait.tsx"),
+        [
+          '"use client";',
+          'import { unitsB } from "@/econ/units";',
+          "",
+          "export const bait = unitsB;",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(path.join(baitRoot, "econ", "units.ts"), "export const unitsB = 1;\n", "utf8");
+      const run = runRenderOnly([baitRoot]);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("bait.tsx");
+      expect(run.stderr).toContain("econ");
+    } finally {
+      rmSync(baitRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("the built client bundle carries no secret-shaped patterns", (ctx) => {
+    // CI runs `test` before `build`, so the vitest lane only has a bundle to
+    // scan after a local/earlier build; the e2e job builds first (the
+    // Playwright webServer) and asserts the same grep against a fresh one.
+    ctx.skip(!existsSync(STATIC_ROOT), "requires a production build (.next/static); run pnpm build first");
+    const files = readdirSync(STATIC_ROOT, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name));
+    expect(files.length).toBeGreaterThan(0);
+    expect(secretPatternOffenders(files)).toEqual([]);
   });
 });
