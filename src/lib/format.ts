@@ -26,6 +26,34 @@ export function formatValue(value: string, unit?: string): string {
 
 export type DeltaDirection = "success" | "error" | "warning" | "neutral";
 
+/**
+ * Adds two nonnegative canonical decimal strings exactly, in string space
+ * (SPEC-FE: the client never parses receipt decimals into floats). Used for
+ * the SPEC-FE §6.2 mandated fee + reward income sum; the result feeds
+ * `formatValue`, it never replaces a receipt field.
+ */
+export function addDecimals(a: string, b: string): string {
+  const [intA = "0", fracA = ""] = a.split(".");
+  const [intB = "0", fracB = ""] = b.split(".");
+  const fracLen = Math.max(fracA.length, fracB.length);
+  const width = Math.max(intA.length, intB.length) + fracLen;
+  const digitsA = (intA + fracA.padEnd(fracLen, "0")).padStart(width, "0");
+  const digitsB = (intB + fracB.padEnd(fracLen, "0")).padStart(width, "0");
+  const len = width;
+  let carry = 0;
+  let out = "";
+  for (let i = len - 1; i >= 0; i--) {
+    const sum =
+      Number.parseInt(digitsA[i] ?? "0", 10) + Number.parseInt(digitsB[i] ?? "0", 10) + carry;
+    carry = sum >= 10 ? 1 : 0;
+    out = `${sum % 10}${out}`;
+  }
+  if (carry === 1) out = `1${out}`;
+  const intPart = out.slice(0, out.length - fracLen);
+  const fracPart = out.slice(out.length - fracLen).replace(/0+$/, "");
+  return fracPart === "" ? intPart : `${intPart}.${fracPart}`;
+}
+
 export interface FormattedDelta {
   text: string;
   direction: DeltaDirection;

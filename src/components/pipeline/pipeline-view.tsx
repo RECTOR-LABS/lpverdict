@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { CgAttribution } from "@/components/attribution";
 import { CurrentEconomics } from "@/components/economics/current-economics";
+import { ScenarioEconomics } from "@/components/economics/scenario-economics";
 import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,9 +23,10 @@ import type { VerdictReceipt } from "@/schema/receipt";
  * source-manifest breadcrumbs — the transparency record, shown only after
  * the response (plan decision: server-side breadcrumbs are not observable
  * over the frozen §8 contract) — the mounted current-economics screen
- * (Task 48), and one labeled neutral placeholder per remaining verdict
- * section; producer tasks mount their components into this table. The
- * failure branch renders the Task 47 terminal-failure screen.
+ * (Task 48), the mounted scenario-economics screen (Task 49), and one
+ * labeled neutral placeholder per remaining verdict section; producer tasks
+ * mount their components into this table. The failure branch renders the
+ * Task 47 terminal-failure screen.
  * Nothing here fabricates data: every rendered value is a receipt field.
  */
 
@@ -36,12 +38,7 @@ export type RunOverrides = {
 type SettledState = Extract<PipelineState, { phase: "verdict" | "failure" }>;
 
 /** One neutral placeholder card per verdict section the later tasks mount into. */
-const RECEIPT_SECTIONS = [
-  "Scenario economics",
-  "Verdict",
-  "Comparison",
-  "Inspection",
-] as const;
+const RECEIPT_SECTIONS = ["Verdict", "Comparison", "Inspection"] as const;
 
 function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"] }) {
   return (
@@ -185,6 +182,7 @@ export function PipelineView({
       ) : null}
       <ManifestBreadcrumbs manifest={receipt.manifest} />
       <CurrentEconomics current={receipt.current} pool={receipt.inputs.pool} tokenRisk={receipt.tokenRisk} />
+      <ScenarioEconomics receipt={receipt} />
       {RECEIPT_SECTIONS.map((section) => (
         <Card key={section} data-slot={`placeholder-${section.toLowerCase().replace(" ", "-")}`}>
           <CardHeader>
