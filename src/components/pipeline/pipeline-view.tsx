@@ -1,22 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { CgAttribution } from "@/components/attribution";
+import { InspectPanel } from "@/components/inspect/inspect-panel";
 import { CurrentEconomics } from "@/components/economics/current-economics";
 import { ScenarioEconomics } from "@/components/economics/scenario-economics";
 import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
+import { RequestExit } from "@/components/verdict/request-exit";
 import { ComparisonSection } from "@/components/verdict/comparison-table";
 import { VerdictHero } from "@/components/verdict/verdict-hero";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { formatValue } from "@/lib/format";
+import { useShortcuts, type ShortcutAction } from "@/lib/shortcuts";
 import type { PipelineState } from "@/lib/state-machine";
 import type { VerdictReceipt } from "@/schema/receipt";
 
@@ -26,8 +23,8 @@ import type { VerdictReceipt } from "@/schema/receipt";
  * the response (plan decision: server-side breadcrumbs are not observable
  * over the frozen §8 contract) — the mounted verdict hero (Task 51), the
  * mounted current-economics screen (Task 48), the mounted scenario-economics
- * screen (Task 49), and one labeled neutral placeholder per remaining
- * verdict section; producer tasks mount their components into this table.
+ * screen (Task 49), the mounted comparison section (Task 52), and the
+ * mounted inspection panel plus the flag-gated request-EXIT flow (Task 55).
  * The failure branch renders the Task 47 terminal-failure screen.
  * Nothing here fabricates data: every rendered value is a receipt field.
  */
@@ -39,12 +36,6 @@ export type RunOverrides = {
 
 type SettledState = Extract<PipelineState, { phase: "verdict" | "failure" }>;
 
-/**
- * One neutral placeholder card per verdict section the later tasks mount
- * into (Inspection remains; Comparison mounted with Task 52).
- */
-const RECEIPT_SECTIONS = ["Inspection"] as const;
-
 function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"] }) {
   return (
     <section
@@ -55,9 +46,12 @@ function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"
       <div className="flex flex-col gap-2">
         <h3 className="text-xs text-subtle">RPC reads</h3>
         <ul className="flex flex-col gap-1">
-          {manifest.rpcReads.map((read) => (
+          {manifest.rpcReads.map((read, index) => (
             <li
-              key={`${read.method}-${read.contextSlot}-${read.fetchedAtUtc}`}
+              // Same-pass reads share method, slot and timestamp, so the
+              // row's position is part of its identity (T47 carry: the list
+              // must never drop a row to a key collision).
+              key={`${index}-${read.method}-${read.contextSlot}-${read.fetchedAtUtc}`}
               className="flex gap-2 font-mono text-xs"
             >
               <span className="text-foreground">{read.method}</span>
@@ -71,8 +65,11 @@ function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"
       <div className="flex flex-col gap-2">
         <h3 className="text-xs text-subtle">Endpoints</h3>
         <ul className="flex flex-col gap-1">
-          {manifest.endpoints.map((endpoint) => (
-            <li key={`${endpoint.endpoint}-${endpoint.fetchedAtUtc}`} className="flex gap-2 font-mono text-xs">
+          {manifest.endpoints.map((endpoint, index) => (
+            <li
+              key={`${index}-${endpoint.endpoint}-${endpoint.fetchedAtUtc}`}
+              className="flex gap-2 font-mono text-xs"
+            >
               <span className="text-foreground">{endpoint.endpoint}</span>
               <span className="text-subtle">{endpoint.fetchedAtUtc}</span>
             </li>
@@ -167,6 +164,26 @@ export function PipelineView({
   onRerun: (overrides: RunOverrides) => void;
   onReset: () => void;
 }) {
+  // "Open evidence" (palette-only) is a receipt-level action: it belongs to
+  // the settled run, so it registers only while a receipt is on screen.
+  const evidenceActions: ShortcutAction[] = useMemo(
+    () =>
+      state.phase === "verdict"
+        ? [
+            {
+              id: "open-evidence",
+              key: null,
+              label: "Open evidence",
+              run: () => {
+                window.location.assign(`/evidence/${encodeURIComponent(state.receipt.snapshotId)}`);
+              },
+            },
+          ]
+        : [],
+    [state],
+  );
+  useShortcuts(evidenceActions, [evidenceActions]);
+
   if (state.phase === "failure") {
     // The Task 47 terminal-failure screen (SPEC-UIUX §4 screen 4): the typed
     // facts, nothing that could read as a verdict.
@@ -190,16 +207,11 @@ export function PipelineView({
       <CurrentEconomics current={receipt.current} pool={receipt.inputs.pool} tokenRisk={receipt.tokenRisk} />
       <ScenarioEconomics receipt={receipt} />
       <ComparisonSection receipt={receipt} />
-      {RECEIPT_SECTIONS.map((section) => (
-        <Card key={section} data-slot={`placeholder-${section.toLowerCase().replace(" ", "-")}`}>
-          <CardHeader>
-            <CardTitle>{section}</CardTitle>
-            <CardDescription>
-              Not rendered yet: this section mounts with the verdict build; no data is fabricated.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ))}
+      {/* The inspection card: physically separate from, and fenced against,
+          the verdict surface (SPEC-UIUX screen 8). The request-EXIT flow
+          mounts beneath it — flag-unset builds render nothing there. */}
+      <InspectPanel receipt={receipt} />
+      <RequestExit snapshotId={receipt.snapshotId} verdictHash={receipt.verdictHash} />
       {/* A replay has no input of its own to re-post; re-runs start from /run. */}
       {replay ? null : <ReRunControls onRerun={onRerun} />}
       <aside aria-label="Evidence" className="text-sm">

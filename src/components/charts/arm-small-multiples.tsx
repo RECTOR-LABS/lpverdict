@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { ChartContainer } from "@/components/ui/chart";
+import { Kbd } from "@/components/ui/kbd";
 import { ARM_ACTIONS, ARM_CHART_CONFIG, ARM_CHART_KEYS } from "@/lib/chart-config";
 import { formatValue } from "@/lib/format";
+import { useShortcuts, type ShortcutAction } from "@/lib/shortcuts";
 import type { Action, ScenarioCell, VerdictReceipt } from "@/schema/receipt";
 
 /**
@@ -15,7 +17,10 @@ import type { Action, ScenarioCell, VerdictReceipt } from "@/schema/receipt";
  * every surface. The exact values sit in the comparison table above; these
  * panels show shape only, so the axes keep their first and last cell and
  * nothing re-derives the verdict. The legend toggles arms; Task 55's
- * shortcut registry drives the same toggles through ARM_CHART_KEYS.
+ * shortcut registry drives the same toggles through ARM_CHART_KEYS: the
+ * `1`–`4` digits map onto the arms in this constant's fixed chromatic
+ * order, the legend buttons carry the matching `<kbd>` chip, and the
+ * palette-only "Open legend" row brings the legend into view.
  */
 
 type ArmPoint = { price: number; value: number };
@@ -80,8 +85,9 @@ function ArmChart({ arm, cells }: { arm: Action; cells: ScenarioCell[] }) {
 export function ArmSmallMultiples({ receipt }: { receipt: VerdictReceipt }) {
   const coreCells = receipt.cells.filter((cell) => cell.core);
   const [hidden, setHidden] = useState<ReadonlySet<Action>>(new Set());
+  const legendRef = useRef<HTMLDivElement | null>(null);
 
-  const toggle = (arm: Action) => {
+  const toggle = useCallback((arm: Action) => {
     setHidden((current) => {
       const next = new Set(current);
       if (next.has(arm)) {
@@ -91,7 +97,32 @@ export function ArmSmallMultiples({ receipt }: { receipt: VerdictReceipt }) {
       }
       return next;
     });
-  };
+  }, []);
+
+  const openLegend = useCallback(() => {
+    const legend = legendRef.current;
+    if (legend === null) return;
+    legend.scrollIntoView({ block: "nearest" });
+    const first = legend.querySelectorAll("button")[0];
+    first?.focus({ preventScroll: true });
+  }, []);
+
+  // The registry's `1`–`4` bindings map onto the arms through this
+  // constant's fixed chromatic order; the legend renders only when core
+  // cells exist, so the bindings list it with it.
+  const shortcuts: ShortcutAction[] =
+    coreCells.length === 0
+      ? []
+      : [
+          ...ARM_ACTIONS.map((arm, index) => ({
+            id: `arm-toggle:${arm}`,
+            key: String(index + 1),
+            label: `Toggle ${arm} arm`,
+            run: () => toggle(arm),
+          })),
+          { id: "open-legend", key: null, label: "Open legend", run: openLegend },
+        ];
+  useShortcuts(shortcuts, [toggle, openLegend, coreCells.length]);
 
   if (coreCells.length === 0) {
     return (
@@ -124,8 +155,8 @@ export function ArmSmallMultiples({ receipt }: { receipt: VerdictReceipt }) {
           <ArmChart key={arm} arm={arm} cells={coreCells} />
         ))}
       </div>
-      <div role="group" aria-label="Toggle arms" className="flex flex-wrap gap-2">
-        {ARM_ACTIONS.map((arm) => (
+      <div ref={legendRef} role="group" aria-label="Toggle arms" className="flex flex-wrap gap-2">
+        {ARM_ACTIONS.map((arm, index) => (
           <button
             key={arm}
             type="button"
@@ -139,6 +170,7 @@ export function ArmSmallMultiples({ receipt }: { receipt: VerdictReceipt }) {
               style={{ backgroundColor: `var(--${ARM_CHART_KEYS[arm]})` }}
             />
             <span className="font-mono">{ARM_CHART_CONFIG[arm].label}</span>
+            <Kbd>{index + 1}</Kbd>
           </button>
         ))}
       </div>
