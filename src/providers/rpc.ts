@@ -51,6 +51,8 @@ const POSITION_MEMCMP_BYTES = getBase58Decoder().decode(POSITION_DISCRIMINATOR);
  *   objects), fixture mode returns exactly one amount per read — an owner/mint
  *   pair holding several accounts is not expressible here.
  * - `positionMints`: whirlpool → mint address list; missing → `[]`.
+ * - `largestAccounts`: mint → script of `{ address, amount }` frames for
+ *   `getTokenLargestAccounts()`; missing → `[]` (no holder found).
  * - `blockhashes`: script for `getLatestBlockhash()`; `null` entries → `null`.
  * - `feesForMessage`: script for `getFeeForMessage()`; `null` entries → `null`.
  * - `prioritizationFees`: static `[{ prioritizationFee, slot }]` array.
@@ -266,7 +268,13 @@ const GLOBAL_SECTIONS = [
   "simulations",
 ] as const;
 
-const KEYED_SECTIONS = ["accounts", "balances", "tokenAccounts", "positionMints"] as const;
+const KEYED_SECTIONS = [
+  "accounts",
+  "balances",
+  "tokenAccounts",
+  "positionMints",
+  "largestAccounts",
+] as const;
 
 const ALL_SECTIONS: readonly string[] = [...GLOBAL_SECTIONS, ...KEYED_SECTIONS];
 
@@ -443,6 +451,15 @@ class FixtureState {
     return this.keyedOrEmpty("positionMints", whirlpool).map((mint, i) =>
       asString(mint, `positionMints.${whirlpool}[${i}]`),
     );
+  }
+
+  getTokenLargestAccounts(mint: string): { address: string; amount: bigint }[] {
+    const script = this.keyedOrEmpty("largestAccounts", mint);
+    const id = `largestAccounts.${mint}`;
+    return script.map((frame, i) => ({
+      address: asString(prop(frame, "address"), `${id}[${i}].address`),
+      amount: asBigint(prop(frame, "amount"), `${id}[${i}].amount`),
+    }));
   }
 
   simulateTransaction(): SimulationResult {
@@ -690,6 +707,29 @@ export class RpcClient {
       }
       return getBase58Decoder().decode(bytes);
     });
+  }
+
+  /**
+   * `getTokenLargestAccounts` for one mint, finalized: `{ address, amount }`
+   * per entry, newest entries first as the node reports them. The standard
+   * holder read — an NFT's supply is one, so its single amount ≥ 1 entry is
+   * the holder token account, whose owner the caller decodes from the
+   * account bytes. Preferred over `getProgramAccounts` on the token
+   * program: classic gPA is rejected outright by size-cappping providers
+   * (Helius: "use getProgramAccountsV2 with pagination"), and a
+   * provider-specific V2 method has no place in the provider-neutral client.
+   */
+  async getTokenLargestAccounts(mint: string): Promise<{ address: string; amount: bigint }[]> {
+    if (this.inFixtureMode()) return this.fixture().getTokenLargestAccounts(mint);
+    const response = await this.call<unknown>("getTokenLargestAccounts", [
+      mint,
+      { commitment: "finalized" },
+    ]);
+    const value = arrayValueOf(response, "getTokenLargestAccounts");
+    return value.map((entry, i) => ({
+      address: asString(prop(entry, "address"), `getTokenLargestAccounts[${i}].address`),
+      amount: asBigint(prop(entry, "amount"), `getTokenLargestAccounts[${i}].amount`),
+    }));
   }
 
   /**

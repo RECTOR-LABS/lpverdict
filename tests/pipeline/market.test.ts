@@ -93,7 +93,7 @@ function ohlcvBody(): unknown[][] {
     const ts = OLDEST_REAL_OPEN + (59 - i) * 60;
     const c = i % 2 === 0 ? 100 : 100.03;
     const o = i === 59 ? 100 : i % 2 === 0 ? 100.03 : 100;
-    rows.push([ts, o, Math.max(o, c) + 0.01, Math.min(o, c) - 0.01, c, 167.5]);
+    rows.push([ts, o, Math.max(o, c) + 0.01, Math.min(o, c) - 0.01, c, 199]);
   }
   return rows;
 }
@@ -284,12 +284,17 @@ describe("loadMarketData (fixture mode)", () => {
     if (!result.ok) return;
     const { data } = result;
 
-    // Task 13 expectations re-verified through the wiring: 99/100 inside the
-    // candle band, anomalous fraction ≈ 1.5811e9/317.8089e9, mismatch ≪ 2%.
+    // Task 13 expectations re-verified through the wiring: the feed spans
+    // minutes 662..712 (one boundary token trade each end), so the
+    // comparable sample is the 100 counted trades in minutes 663..711 and
+    // the reconciled sub-window is those 49 bars × 203 B = 9947, against
+    // sampled notional 99 × 100 + the anomalous 50 = 9950 (0.03%
+    // mismatch). 99/100 inside the candle band, anomalous fraction
+    // ≈ 1.5811e9/314.6466e9.
     expect(data.anomaly.supported).toBe(true);
     expect(data.anomaly.tradesValidated).toBe(99);
     expect(data.anomaly.reasons).toEqual([]);
-    const expectedFraction = 1.5811388300841898 / 317.8089048469221;
+    const expectedFraction = 1.5811388300841898 / 314.646627186753744;
     expect(Math.abs(Number(data.anomaly.fraction) - expectedFraction) / expectedFraction).toBeLessThan(
       1e-3,
     );

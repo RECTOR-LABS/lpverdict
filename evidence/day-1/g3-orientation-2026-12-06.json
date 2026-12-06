@@ -1,0 +1,20 @@
+{
+  "gate": "g3-orientation",
+  "runAtUtc": "2026-12-06T09:25:15.353Z",
+  "verdict": "pass",
+  "passCriterion": "On the fixed candidate pool (SPEC-BE §9.3): §7.1 orientation holds — CoinGecko base/quote and decimals map onto the Orca A/B mints by address and the candle-versus-now gap is within per-run τ — and the capped anomaly sample re-derived through Task 13 shows ≥99% of trades within their candle's ±0.1% band and ≤2% notional mismatch on the actual sampled sub-window",
+  "measured": "orientation pass on pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE: CG base/quote and decimals map onto the Orca mints by address; 250 sampled trade(s), validity 100% (floor 99%), notional mismatch 0.000000000000010725% (cap 2%) over the sampled sub-window 2026-12-06T09:17:00.000Z..2026-12-06T09:22:00.000Z; candle-vs-now gap within per-run τ 98.350936bps; detail: {\"orientation\":\"pass\",\"poolAddress\":\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"positionMint\":\"4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6\",\"ownerWallet\":\"HdHZe1MvhGSDQ32BBc6AimGpCtGjhb7295akaPVckQ3s\",\"mintDecimalsMap\":{\"So11111111111111111111111111111111111111112\":9,\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\":6},\"tradeValidityPct\":\"100\",\"notionalMismatchPct\":\"0.000000000000010725\",\"sampledWindow\":{\"startUtc\":\"2026-12-06T09:17:00.000Z\",\"endUtc\":\"2026-12-06T09:22:00.000Z\"},\"sampledTrades\":250,\"anomalousFraction\":\"0\",\"tauBps\":\"98.350936\",\"lagSeconds\":15,\"spanDays\":2,\"horizonDays\":2,\"dataQuality\":{\"tradeFindings\":[\"repeated_timestamp_140\"],\"candleFindings\":[]},\"reasons\":[]}",
+  "failAction": "Re-target before Day 7 — the lane holds and the decision is surfaced to RECTOR; never worked around",
+  "inputs": [
+    "evidence/day-1/g1-candidate-<date>.json (candidate of record; never re-ranked here)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<pool>/info (§7.1 orientation proof)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<pool>/ohlcv/minute (2-day span; candle bands + per-run τ)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<pool>/trades (≤10 pages / 3,000 trades, UTC-day sample)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<pool>/token_price + GET /onchain/networks/solana/tokens/<mintA>/info",
+    "COINGECKO_API_KEY (header only, never URL)",
+    "SOLANA_RPC_URL + SOLANA_RPC_ALLOWLIST (names only, values never printed)",
+    "getTokenLargestAccounts + holder token account owner decode (position NFT holder, read-only)",
+    "importPosition same-slot finalized reads (position, whirlpool, mints, rewards) + §3.5 fee-payer preflight",
+    "config/policy.json + config/day1-caps.json (τ lag cap)"
+  ]
+}
