@@ -75,6 +75,7 @@ const FRESH_UNTIL = new Date(Date.now() + 3_600_000).toISOString();
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  delete process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 });
 
 describe("replay page (SPEC-UIUX §4 screen 9)", () => {
@@ -221,5 +222,36 @@ describe("evidence page (SPEC-UIUX §4 screen 10)", () => {
     stubFetchByPath({ [`/api/verdict/${REPLAY_ID}`]: { body: verdictBody(makeReceipt()) } });
     const replay = await renderReplay(REPLAY_ID);
     expect(replay.container.innerHTML).not.toMatch(/TURSO_|COINGECKO_/i);
+  });
+
+  it("sends the Vercel protection-bypass header only when the automation bypass secret is provisioned", async () => {
+    // Under Vercel Authentication the edge challenges the cookie-less
+    // self-fetch; the platform's sanctioned bypass secret rides along only
+    // when provisioned, and an empty value counts as unset (repo env rule).
+    stubFetchByPath({
+      [`/api/verdict/${REPLAY_ID}`]: { body: verdictBody(makeReceipt({ snapshotId: REPLAY_ID, freshUntilUtc: FRESH_UNTIL })) },
+    });
+
+    const bypassHeader = (call: number): string | undefined => {
+      const [, init] = vi.mocked(fetch).mock.calls[call] as [RequestInfo, RequestInit];
+      return (init.headers as Record<string, string>)["x-vercel-protection-bypass"];
+    };
+
+    // Absent: zero behavior change — no bypass header on the self-fetch.
+    await renderReplay(REPLAY_ID);
+    expect(bypassHeader(0)).toBeUndefined();
+    expect((vi.mocked(fetch).mock.calls[0] as [RequestInfo, RequestInit])[1].headers).toHaveProperty("accept");
+    cleanup();
+
+    // Empty string is unset.
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "";
+    await renderReplay(REPLAY_ID);
+    expect(bypassHeader(1)).toBeUndefined();
+    cleanup();
+
+    // Provisioned: the bypass header carries the secret verbatim.
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "test-bypass-secret";
+    await renderReplay(REPLAY_ID);
+    expect(bypassHeader(2)).toBe("test-bypass-secret");
   });
 });
