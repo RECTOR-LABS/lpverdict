@@ -232,9 +232,13 @@ export const TypedFailureSchema = z.object({
 export type TypedFailure = z.infer<typeof TypedFailureSchema>;
 
 export const InspectRejectedSchema = z.object({
-  code: z.literal("INSPECT_ALREADY_RUN"),
+  // Spent (one inspection per run) or the advisory action disagreeing with
+  // the server-selected inspectTarget (Task 38).
+  code: z.enum(["INSPECT_ALREADY_RUN", "INSPECT_TARGET_MISMATCH"]),
   snapshotId: z.string(),
+  expected: Action.optional(),
 });
+
 export type InspectRejected = z.infer<typeof InspectRejectedSchema>;
 
 /* ────────────────────────── Receipt envelope ────────────────────────── */
