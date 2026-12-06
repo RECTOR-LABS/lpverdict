@@ -161,23 +161,7 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
   it("renders an honest empty track when the anchor cell's horizon income is zero", () => {
     // A schema-complete core cell at the stub's current price with all-zero
     // income: the bar must degrade to an empty track, never divide by zero.
-    const zeroIncomeCell: VerdictReceipt["cells"][number] = {
-      price: "100",
-      horizonDays: 7,
-      volumeQ: "0.50",
-      tirLevel: "mid",
-      coverage: "1",
-      costLevel: "base",
-      anomalyLevel: "observed",
-      endpointEligible: { WAIT: true, REBALANCE: true, REDUCE: true, EXIT: true },
-      feeIncome: { WAIT: "0", REBALANCE: "0", REDUCE: "0", EXIT: "0" },
-      rewardIncome: { WAIT: "0", REBALANCE: "0", REDUCE: "0", EXIT: "0" },
-      netValue: { WAIT: "11000", REBALANCE: "10990", REDUCE: "10970", EXIT: "11000" },
-      delta: { REBALANCE: "-10", REDUCE: "-30", EXIT: "0" },
-      core: true,
-      seriesCounts: { inside: 1, outside: 0, straddling: 0, missing: 0 },
-    };
-    render(<VerdictHero receipt={makeReceipt({ cells: [zeroIncomeCell] })} />);
+    render(<VerdictHero receipt={makeReceipt({ cells: [coreCellAtCurrentPrice("0", "0")] })} />);
 
     const split = incomeSplit();
     expect(within(split).getAllByText("0 B")).toHaveLength(2);
@@ -189,4 +173,45 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
     expect(within(headline).getByText(formatValue("10990", "B"))).toBeInTheDocument();
     expect(within(headline).getByText("-10")).toBeInTheDocument();
   });
+
+  it("splits income with unequal fraction lengths on one shared decimal grid", () => {
+    // Receipt decimal strings strip trailing zeros, so fee and reward
+    // fraction lengths differ in general; the slice ratio must compare the
+    // two values on one scale ("10.5" vs "200" is ~5% / ~95%, never 1e-1
+    // units against 1e-0 units).
+    render(
+      <VerdictHero receipt={makeReceipt({ cells: [coreCellAtCurrentPrice("10.5", "200")] })} />,
+    );
+
+    const bar = incomeSplit().querySelector('[tremor-id="tremor-raw"]');
+    expect(bar).not.toBeNull();
+    const percents = Array.from(bar!.querySelectorAll("[style]")).map((slice) =>
+      Number.parseFloat((slice as HTMLElement).style.width),
+    );
+    // 10.5/210.5 vs 200/210.5 (jsdom serializes widths at ~6 significant
+    // digits, so assert with tolerance); the pair sums to ~100%.
+    expect(percents[0]).toBeCloseTo(4.988123, 4);
+    expect(percents[1]).toBeCloseTo(95.011876, 4);
+    expect(percents[0] + percents[1]).toBeCloseTo(100, 4);
+  });
 });
+
+/** A core cell at the stub's current price carrying the given anchor income. */
+function coreCellAtCurrentPrice(feeIncome: string, rewardIncome: string): VerdictReceipt["cells"][number] {
+  return {
+    price: "100",
+    horizonDays: 7,
+    volumeQ: "0.50",
+    tirLevel: "mid",
+    coverage: "1",
+    costLevel: "base",
+    anomalyLevel: "observed",
+    endpointEligible: { WAIT: true, REBALANCE: true, REDUCE: true, EXIT: true },
+    feeIncome: { WAIT: feeIncome, REBALANCE: feeIncome, REDUCE: feeIncome, EXIT: "0" },
+    rewardIncome: { WAIT: rewardIncome, REBALANCE: rewardIncome, REDUCE: rewardIncome, EXIT: "0" },
+    netValue: { WAIT: "11000", REBALANCE: "10990", REDUCE: "10970", EXIT: "11000" },
+    delta: { REBALANCE: "-10", REDUCE: "-30", EXIT: "0" },
+    core: true,
+    seriesCounts: { inside: 1, outside: 0, straddling: 0, missing: 0 },
+  };
+}

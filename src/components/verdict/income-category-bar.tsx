@@ -23,10 +23,16 @@ export function rewardExclusionNote(excluded: string): string {
   return `rewards excluded: ${excluded}`;
 }
 
-/** Exact decimal-string → scaled BigInt (digits only, no float parsing). */
-function scaledUnits(value: string): bigint {
+/**
+ * Exact decimal-string → scaled BigInt (digits only, no float parsing). Both
+ * slices must be scaled on ONE shared grid: `scale` is the larger fraction
+ * length, each fraction padded to it — per-value scaling would compare
+ * unlike units whenever the two strings carry different fraction lengths
+ * (trailing zeros are stripped in receipt decimal strings).
+ */
+function scaledUnits(value: string, scale: number): bigint {
   const [int = "0", frac = ""] = value.trim().split(".");
-  return BigInt(`${int || "0"}${frac || ""}`);
+  return BigInt(`${int || "0"}${frac.padEnd(scale, "0")}`);
 }
 
 /** Slice percentage at 6-decimal precision from two exact BigInts. */
@@ -62,8 +68,11 @@ export function IncomeCategoryBar({
   rewardIncomeB: string;
   rewardExcluded?: string;
 }) {
-  const feeUnits = scaledUnits(feeIncomeB);
-  const rewardUnits = rewardExcluded === undefined ? scaledUnits(rewardIncomeB) : BigInt(0);
+  const feeFrac = feeIncomeB.trim().split(".")[1] ?? "";
+  const rewardFrac = rewardIncomeB.trim().split(".")[1] ?? "";
+  const scale = Math.max(feeFrac.length, rewardFrac.length);
+  const feeUnits = scaledUnits(feeIncomeB, scale);
+  const rewardUnits = rewardExcluded === undefined ? scaledUnits(rewardIncomeB, scale) : BigInt(0);
   const total = feeUnits + rewardUnits;
   return (
     <section aria-label="Income split" data-slot="income-split" className="flex flex-col gap-2">
