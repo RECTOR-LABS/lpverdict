@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import "@testing-library/jest-dom/vitest";
 
 import { ScenarioEconomics } from "@/components/economics/scenario-economics";
-import { addDecimals } from "@/lib/format";
+import { addDecimals, fractionToPercent } from "@/lib/format";
 import { parseVerdictReceipt, type VerdictReceipt } from "@/schema/receipt";
 
 /**
@@ -194,5 +194,13 @@ describe("scenario-economics screen (SPEC-UIUX §4 screen 6)", () => {
     expect(addDecimals("0", "0")).toBe("0");
     expect(addDecimals("0.001", "0.002")).toBe("0.003");
     expect(addDecimals("9.99", "0.01")).toBe("10");
+  });
+
+  it("converts coverage fractions to percents by exact string x100", () => {
+    expect(fractionToPercent("1")).toBe("100");
+    expect(fractionToPercent("0.99")).toBe("99");
+    expect(fractionToPercent("0.995")).toBe("99.5");
+    expect(fractionToPercent("0.5")).toBe("50");
+    expect(fractionToPercent("0.001")).toBe("0.1");
   });
 });
