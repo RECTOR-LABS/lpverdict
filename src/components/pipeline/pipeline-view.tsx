@@ -7,6 +7,7 @@ import { CgAttribution } from "@/components/attribution";
 import { CurrentEconomics } from "@/components/economics/current-economics";
 import { ScenarioEconomics } from "@/components/economics/scenario-economics";
 import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
+import { VerdictHero } from "@/components/verdict/verdict-hero";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,11 +23,11 @@ import type { VerdictReceipt } from "@/schema/receipt";
  * The settled-run view (SPEC-FE §2–§5): the receipt branch renders the
  * source-manifest breadcrumbs — the transparency record, shown only after
  * the response (plan decision: server-side breadcrumbs are not observable
- * over the frozen §8 contract) — the mounted current-economics screen
- * (Task 48), the mounted scenario-economics screen (Task 49), and one
- * labeled neutral placeholder per remaining verdict section; producer tasks
- * mount their components into this table. The failure branch renders the
- * Task 47 terminal-failure screen.
+ * over the frozen §8 contract) — the mounted verdict hero (Task 51), the
+ * mounted current-economics screen (Task 48), the mounted scenario-economics
+ * screen (Task 49), and one labeled neutral placeholder per remaining
+ * verdict section; producer tasks mount their components into this table.
+ * The failure branch renders the Task 47 terminal-failure screen.
  * Nothing here fabricates data: every rendered value is a receipt field.
  */
 
@@ -38,7 +39,7 @@ export type RunOverrides = {
 type SettledState = Extract<PipelineState, { phase: "verdict" | "failure" }>;
 
 /** One neutral placeholder card per verdict section the later tasks mount into. */
-const RECEIPT_SECTIONS = ["Verdict", "Comparison", "Inspection"] as const;
+const RECEIPT_SECTIONS = ["Comparison", "Inspection"] as const;
 
 function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"] }) {
   return (
@@ -181,6 +182,7 @@ export function PipelineView({
         </p>
       ) : null}
       <ManifestBreadcrumbs manifest={receipt.manifest} />
+      <VerdictHero receipt={receipt} />
       <CurrentEconomics current={receipt.current} pool={receipt.inputs.pool} tokenRisk={receipt.tokenRisk} />
       <ScenarioEconomics receipt={receipt} />
       {RECEIPT_SECTIONS.map((section) => (
