@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { CgAttribution } from "@/components/attribution";
+import { CurrentEconomics } from "@/components/economics/current-economics";
 import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,9 +21,10 @@ import type { VerdictReceipt } from "@/schema/receipt";
  * The settled-run view (SPEC-FE §2–§5): the receipt branch renders the
  * source-manifest breadcrumbs — the transparency record, shown only after
  * the response (plan decision: server-side breadcrumbs are not observable
- * over the frozen §8 contract) — plus one labeled neutral placeholder per
- * verdict section; producer tasks (47–55) mount their components into this
- * table. The failure branch renders the Task 47 terminal-failure screen.
+ * over the frozen §8 contract) — the mounted current-economics screen
+ * (Task 48), and one labeled neutral placeholder per remaining verdict
+ * section; producer tasks mount their components into this table. The
+ * failure branch renders the Task 47 terminal-failure screen.
  * Nothing here fabricates data: every rendered value is a receipt field.
  */
 
@@ -35,7 +37,6 @@ type SettledState = Extract<PipelineState, { phase: "verdict" | "failure" }>;
 
 /** One neutral placeholder card per verdict section the later tasks mount into. */
 const RECEIPT_SECTIONS = [
-  "Current economics",
   "Scenario economics",
   "Verdict",
   "Comparison",
@@ -183,6 +184,7 @@ export function PipelineView({
         </p>
       ) : null}
       <ManifestBreadcrumbs manifest={receipt.manifest} />
+      <CurrentEconomics current={receipt.current} pool={receipt.inputs.pool} tokenRisk={receipt.tokenRisk} />
       {RECEIPT_SECTIONS.map((section) => (
         <Card key={section} data-slot={`placeholder-${section.toLowerCase().replace(" ", "-")}`}>
           <CardHeader>
