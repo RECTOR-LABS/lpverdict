@@ -1,7 +1,7 @@
 "use client";
 
 import { Tracker, type TrackerBlockProps } from "@/components/tremor/tracker";
-import { formatValue } from "@/lib/format";
+import { formatValue, fractionToPercent } from "@/lib/format";
 import type { VerdictReceipt } from "@/schema/receipt";
 
 /**
@@ -23,7 +23,7 @@ function blockColor(day: CoverageDay): string {
 }
 
 function dayLine(day: CoverageDay): string {
-  return `${day.dayUtc} returned ${formatValue(day.returnedCoverage, "%")} swap ${formatValue(day.swapCoverage, "%")} lag ${formatValue(String(day.lagSeconds), "s")}`;
+  return `${day.dayUtc} returned ${formatValue(fractionToPercent(day.returnedCoverage), "%")} swap ${formatValue(fractionToPercent(day.swapCoverage), "%")} lag ${formatValue(String(day.lagSeconds), "s")}`;
 }
 
 export function CoverageTracker({ days }: { days: VerdictReceipt["coverageDays"] }) {

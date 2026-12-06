@@ -24,6 +24,20 @@ export function formatValue(value: string, unit?: string): string {
   return unit ? `${rendered} ${unit}` : rendered;
 }
 
+/**
+ * Converts a 0–1 fraction decimal string to a percent decimal string by
+ * exact string-space ×100 (no floats): "1" -> "100", "0.99" -> "99",
+ * "0.995" -> "99.5". Display only — coverage producers keep their
+ * ratified fraction contract.
+ */
+export function fractionToPercent(fraction: string): string {
+  const [int = "0", frac = ""] = fraction.split(".");
+  const padded = frac.padEnd(2, "0");
+  const whole = `${int}${padded.slice(0, 2)}`.replace(/^0+(?=\d)/, "");
+  const rest = padded.slice(2).replace(/0+$/, "");
+  return rest === "" ? whole : `${whole}.${rest}`;
+}
+
 export type DeltaDirection = "success" | "error" | "warning" | "neutral";
 
 /**

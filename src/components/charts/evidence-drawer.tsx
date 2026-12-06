@@ -11,7 +11,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { formatValue } from "@/lib/format";
+import { formatValue, fractionToPercent } from "@/lib/format";
 import type { Action, ScenarioCell } from "@/schema/receipt";
 
 /**
@@ -82,7 +82,7 @@ export function EvidenceDrawer({ cell }: { cell: ScenarioCell }) {
           <EvidenceRow term="Price">{formatValue(cell.price, "B/A")}</EvidenceRow>
           <EvidenceRow term="Volume quantile (observation)">{cell.volumeQ}</EvidenceRow>
           <EvidenceRow term="TIR level">{cell.tirLevel}</EvidenceRow>
-          <EvidenceRow term="Coverage c">{formatValue(cell.coverage, "%")}</EvidenceRow>
+          <EvidenceRow term="Coverage c">{formatValue(fractionToPercent(cell.coverage), "%")}</EvidenceRow>
           <EvidenceRow term="Cost level k">
             {cell.costLevel} <FormulaLink href={COST_FORMULA_HREF} label="§6.11" />
           </EvidenceRow>

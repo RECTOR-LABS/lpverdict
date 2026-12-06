@@ -143,7 +143,10 @@ describe("scenario-economics screen (SPEC-UIUX §4 screen 6)", () => {
 
     const tracker = screen.getByLabelText("Coverage by day");
     expect(within(tracker).getAllByText(/2026-11-08/).length).toBe(1);
-    expect(within(tracker).getAllByText(/returned 1 %/).length).toBe(
+    expect(within(tracker).getAllByText(/returned 100 %/).length).toBe(
+      incomeSplit.coverageDays.length,
+    );
+    expect(within(tracker).getAllByText(/swap 100 %/).length).toBe(
       incomeSplit.coverageDays.length,
     );
     expect(within(tracker).getAllByText(/lag 0 s/).length).toBe(
@@ -165,6 +168,7 @@ describe("scenario-economics screen (SPEC-UIUX §4 screen 6)", () => {
     expect(within(dialog).getByText("Cell evidence")).toBeInTheDocument();
     expect(within(dialog).getByText("980.984087674130433 B/A")).toBeInTheDocument();
     expect(within(dialog).getByText("0.50")).toBeInTheDocument();
+    expect(within(dialog).getByText("100 %")).toBeInTheDocument();
     expect(within(dialog).getAllByText(/eligible/).length).toBeGreaterThanOrEqual(4);
 
     // SPEC-FE §7: formulas link to SPEC-BE §6 anchors.
