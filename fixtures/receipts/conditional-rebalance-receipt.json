@@ -798,7 +798,7 @@
     "feesOwedCurrent": "0.000085",
     "principalValueB": "50850.96883068165136496",
     "totalValueB": "50850.96891568165136496",
-    "activeShare": "0.002",
+    "activeShare": "0.2",
     "exposureAPct": "62.4251",
     "exposureBPct": "37.5749",
     "inventory": {
@@ -68877,7 +68877,7 @@
         "upper": "1032.515853388558318"
       },
       "liquidity": "63245.553203367586639977",
-      "activeShareAfter": "0.002",
+      "activeShareAfter": "0.2",
       "tir": {
         "min": "0.4",
         "mid": "0.4",
@@ -68910,7 +68910,7 @@
         "upper": "1032.515853388558318"
       },
       "liquidity": "63245.553203367586639977",
-      "activeShareAfter": "0.002",
+      "activeShareAfter": "0.2",
       "tir": {
         "min": "0.4",
         "mid": "0.4",
@@ -68949,7 +68949,7 @@
         "upper": "1032.515853388558318"
       },
       "liquidity": "47434.164902525689979983",
-      "activeShareAfter": "0.001501",
+      "activeShareAfter": "0.1501",
       "tir": {
         "min": "0.4",
         "mid": "0.4",
