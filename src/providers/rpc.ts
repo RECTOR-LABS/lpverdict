@@ -18,9 +18,9 @@ const POSITION_MEMCMP_BYTES = getBase58Decoder().decode(POSITION_DISCRIMINATOR);
  * - the constructor refuses any endpoint whose origin is not on the caller's
  *   allowlist, before a single RPC call is made;
  * - every economics read runs at `finalized` commitment;
- * - there is no `sendTransaction`/`sendRawTransaction` call site here and none
- *   may be added — simulation only (`sigVerify: false`,
- *   `replaceRecentBlockhash: true`).
+ * - there is no broadcast call site here and none may be added — the
+ *   no-broadcast gate (`scripts/check-no-broadcast.mts`) enforces it —
+ *   simulation only (`sigVerify: false`, `replaceRecentBlockhash: true`).
  *
  * Snapshot consistency (SPEC-BE §5): {@link RpcClient.getMultipleAccountsSameSlot}
  * chunks addresses (100 per request) and requires every chunk of an attempt to
