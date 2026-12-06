@@ -45,6 +45,7 @@ import {
   adjustDecimals,
   cmpDec,
   divDec,
+  fractionToPercent,
   mulDec,
   priceToSqrtPriceX64,
   sqrtPriceX64ToPrice,
@@ -1031,8 +1032,12 @@ function assembleReceipt(
       principalValueB,
       totalValueB,
       activeShare: policy.s0,
-      exposureAPct: policy.exposure.aPct,
-      exposureBPct: policy.exposure.bPct,
+      // §6.10 unit basis: the policy comparison is fraction-vs-fraction and
+      // stays that way; `exposureShares` returns fraction shares, and the
+      // receipt's Pct-named fields carry the exact percent form (×100 at
+      // this export boundary, never in the comparison or the client).
+      exposureAPct: policy.exposure.aPct === "UNKNOWN" ? "UNKNOWN" : fractionToPercent(policy.exposure.aPct),
+      exposureBPct: policy.exposure.bPct === "UNKNOWN" ? "UNKNOWN" : fractionToPercent(policy.exposure.bPct),
       inventory: {
         closeQuoteA: inventory.quoteA.toString(),
         closeQuoteB: inventory.quoteB.toString(),

@@ -224,6 +224,8 @@ export function buildPairedCells(input: PairedCellsInput): ScenarioCell[] {
       eligible.set(action, isEligible);
       const incomeEligible = isEligible && volume !== null;
       const tir = arm.tir[tirLevel];
+      // `arm.activeShareAfter` is the FRACTION-form §6.10 share (see
+      // arms.ts) — the income formulas need the fraction, never percent.
       feeIncome.set(
         action,
         incomeEligible

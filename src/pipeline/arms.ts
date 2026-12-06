@@ -175,6 +175,10 @@ export function buildArmEconomics(
     action: "WAIT",
     bounds,
     liquidity: hybridLiquidity(currentLiquidity, decimalsA, decimalsB),
+    // Unit basis (§6.10): `activeShareAfter` is a FRACTION-form share —
+    // `postActionShare` output, consumed unchanged by the §6.7 income math
+    // in scenarios.ts. It is a share field, not a Pct-named exposure field;
+    // it is never rescaled at the receipt boundary.
     activeShareAfter: s0,
     tir: currentTir,
     costsByLevel: costsByLevel(costBase, "WAIT"),
