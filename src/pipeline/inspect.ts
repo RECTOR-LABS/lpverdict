@@ -4,8 +4,8 @@
  * builds the stored verdict's `inspectTarget` instructions with the pinned
  * Whirlpools SDK, simulates them once against the current chain state, and
  * persists the inspect receipt — one inspection per snapshot, the server
- * selects the target, and nothing is ever sent (no `sendTransaction` call
- * site exists in this module; Task 40's checker pins that).
+ * selects the target, and nothing is ever sent (no broadcast call site
+ * exists in this module; Task 40's checker pins it).
  *
  * Stability contract (§5): before simulation the pipeline re-snapshots and
  * requires the re-read to match the stored snapshot — the position state
