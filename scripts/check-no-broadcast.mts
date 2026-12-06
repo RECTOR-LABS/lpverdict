@@ -18,8 +18,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Case-insensitive so compound camelCase entry points cannot slip the
+// substrings through: `partiallySignTransaction` carries `signTransaction`,
+// `signAndSendTransaction` carries `sendTransaction`.
 const BROADCAST_PATTERN =
-  /sendTransaction|sendRawTransaction|signTransaction|Keypair\.fromSeed|Keypair\.fromSecretKey|PRIVATE_KEY/;
+  /sendTransaction|sendRawTransaction|signTransaction|Keypair\.fromSeed|Keypair\.fromSecretKey|PRIVATE_KEY/i;
 
 /** Only compiled source is walked by default; `.ts.txt` bait fixtures stay inert. */
 const SOURCE_EXTENSIONS: string[] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
