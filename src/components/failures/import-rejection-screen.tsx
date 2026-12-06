@@ -77,7 +77,7 @@ export function ImportRejectionScreen({
 }) {
   const copy = REJECTION_COPY[reason];
   return (
-    <Alert data-slot="import-rejection-screen" className="border-tint-warning-label/40">
+    <Alert data-screen="import-rejection" className="border-tint-warning-label/40">
       <TriangleAlert className="text-tint-warning-label" />
       <AlertTitle className="text-tint-warning-label">
         Import rejected: <span className="font-mono">{reason}</span>

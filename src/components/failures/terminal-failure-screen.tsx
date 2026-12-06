@@ -21,7 +21,7 @@ import type { TypedFailure } from "@/schema/receipt";
 export function TerminalFailureScreen({ failure }: { failure: TypedFailure }) {
   const { code, measured, threshold, next } = failure;
   return (
-    <Alert variant="destructive" data-slot="terminal-failure-screen">
+    <Alert variant="destructive" data-screen="terminal-failure">
       <OctagonAlert />
       <AlertTitle className="tracking-tight">
         Terminal gate failure: <span className="font-mono">{code}</span>
