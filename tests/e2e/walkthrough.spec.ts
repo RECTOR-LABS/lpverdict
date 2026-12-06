@@ -223,11 +223,12 @@ test.describe("full-keyboard walkthrough", () => {
     // The heat strip's marks carry sign glyphs (never color-only) and sit
     // behind the complete text table with the classification counts.
     const heatCells = page.locator("[data-slot='heat-cell']");
-    const heatCellCount = await heatCells.count();
-    expect(heatCellCount, "the heat strip renders marks").toBeGreaterThan(0);
-    for (let index = 0; index < heatCellCount; index++) {
-      const glyph = (await heatCells.nth(index).textContent()) ?? "";
-      expect(["+", "-", "0"], `glyph on heat cell ${index}`).toContain(glyph.trim());
+    // One batched DOM pass: the strip carries ~1,500–1,800 marks and a
+    // per-cell textContent() round-trip exceeds CI's test timeout.
+    const glyphs = (await heatCells.allTextContents()).map((text) => text.trim());
+    expect(glyphs.length, "the heat strip renders marks").toBeGreaterThan(0);
+    for (const [index, glyph] of glyphs.entries()) {
+      expect(["+", "-", "0"], `glyph on heat cell ${index}`).toContain(glyph);
     }
     await expect(page.locator("[data-slot='heat-grid']")).toHaveAttribute("aria-hidden", "true");
     await expect(page.locator("[data-slot='heat-counts']")).toContainText("above");
