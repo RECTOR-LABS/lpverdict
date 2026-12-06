@@ -34,7 +34,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { configFilePath } from "@/econ/config-paths";
 import { z } from "zod";
 import { isPositionInRange } from "@orca-so/whirlpools-core";
 
@@ -86,8 +86,8 @@ export type WalletModeConfig = z.infer<typeof WalletModeSchema>;
 export const LvrModeSchema = z.object({ enabled: z.boolean() });
 export type LvrModeConfig = z.infer<typeof LvrModeSchema>;
 
-const WALLET_MODE_FILE = path.resolve(import.meta.dirname, "../../config/wallet-mode.json");
-const LVR_MODE_FILE = path.resolve(import.meta.dirname, "../../config/lvr-mode.json");
+const WALLET_MODE_FILE = configFilePath("wallet-mode.json");
+const LVR_MODE_FILE = configFilePath("lvr-mode.json");
 
 /** Typed reader of the DR-1/ADR-7 ruling config (Task 35, G8-written). */
 export function loadWalletModeConfig(): WalletModeConfig {

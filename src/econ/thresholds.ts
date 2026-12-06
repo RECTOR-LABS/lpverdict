@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { configFilePath } from "@/econ/config-paths";
 import { z } from "zod";
 
 /**
@@ -43,7 +43,7 @@ export const Day1CapsSchema = z.object({
 
 export type Day1Caps = z.infer<typeof Day1CapsSchema>;
 
-const CAPS_FILE = path.resolve(import.meta.dirname, "../../config/day1-caps.json");
+const CAPS_FILE = configFilePath("day1-caps.json");
 
 /** Typed reader of the gate-written `config/day1-caps.json`. */
 export function loadCaps(): Day1Caps {
