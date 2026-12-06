@@ -321,7 +321,10 @@ export function replaceRemovedRebalance(
 
 /** Shared WAIT-mirror shape for a removed REBALANCE arm. */
 function waitMirror(wait: ArmEconomics, reasons: PerArmReason[]): ArmEconomics {
-  return { ...wait, action: "REBALANCE", reasons: [...reasons] };
+  // The zero residual quote is what makes the mirror a legal REBALANCE arm
+  // for the cell kernel (netValue reads it): identical economics to WAIT
+  // plus nothing — every scenario cell reads Δ_REBALANCE = 0 exactly.
+  return { ...wait, action: "REBALANCE", residual: { a: "0", b: "0" }, reasons: [...reasons] };
 }
 
 /* ───────────────────────── excluded components & LVR state ───────────────────────── */
