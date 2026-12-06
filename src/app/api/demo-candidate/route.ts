@@ -11,6 +11,9 @@ import { discoveryDeps } from "@/pipeline/engine";
 import { depsForRequest, errorResponse } from "../_handler";
 
 export const runtime = "nodejs";
+// The discovery walk paginates CoinGecko and reads RPC (no verdict, no
+// snapshot); it gets the same declared ceiling as POST /api/verdict.
+export const maxDuration = 60;
 
 export async function GET(request: Request): Promise<Response> {
   try {

@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 
-import { buildDeps, type Deps, type DepsOverrides } from "@/pipeline/deps";
+import { buildDeps, InvalidScenarioError, type Deps, type DepsOverrides } from "@/pipeline/deps";
 
 /** A transport-level failure carrying its HTTP status (and optional machine-readable details). */
 export class HttpError extends Error {
@@ -31,7 +31,7 @@ export function depsForRequest(request: Request, overrides: DepsOverrides = {}):
   try {
     return buildDeps(scenario, overrides);
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith("invalid fixture scenario name")) {
+    if (error instanceof InvalidScenarioError) {
       throw new HttpError(400, error.message);
     }
     throw error;

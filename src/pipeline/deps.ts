@@ -27,6 +27,18 @@ import { CoinGeckoClient } from "@/providers/coingecko";
 import { RpcClient } from "@/providers/rpc";
 import { createStore, type SnapshotStore } from "@/storage/store";
 
+/**
+ * A malformed fixture `scenario` query parameter (untrusted input). Typed
+ * so the route layer maps it to a 400 by `instanceof` — never by matching
+ * the message string.
+ */
+export class InvalidScenarioError extends Error {
+  constructor(readonly scenario: string) {
+    super(`invalid fixture scenario name: ${scenario}`);
+    this.name = "InvalidScenarioError";
+  }
+}
+
 export interface Deps {
   cg: CoinGeckoClient;
   rpc: RpcClient;
@@ -59,7 +71,7 @@ function fixtureRootOf(overrides?: DepsOverrides): string | null {
 function sanitizeScenarioName(scenarioParam: string | null | undefined): string | null {
   if (scenarioParam === undefined || scenarioParam === null || scenarioParam === "") return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(scenarioParam) || scenarioParam.includes("..")) {
-    throw new Error(`invalid fixture scenario name: ${scenarioParam}`);
+    throw new InvalidScenarioError(scenarioParam);
   }
   return scenarioParam;
 }
@@ -80,9 +92,10 @@ export function fixtureRunClock(baseUtc: string): () => string {
 }
 
 /**
- * Builds the pipeline's providers and store. Throws (route-mappable 4xx)
- * on a malformed scenario name; provider construction failures (missing
- * env, non-allowlisted RPC URL) throw per their own contracts.
+ * Builds the pipeline's providers and store. Throws `InvalidScenarioError`
+ * (route-mapped to 400) on a malformed scenario name; provider construction
+ * failures (missing env, non-allowlisted RPC URL) throw per their own
+ * contracts.
  */
 export function buildDeps(scenarioParam?: string | null, overrides: DepsOverrides = {}): Deps {
   const fixtureRoot = fixtureRootOf(overrides);

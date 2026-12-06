@@ -14,6 +14,11 @@ import { Action, InspectRejectedSchema } from "@/schema/receipt";
 import { depsForRequest, errorResponse, notFoundResponse, parseJsonBody } from "../_handler";
 
 export const runtime = "nodejs";
+// The inspection re-runs snapshot work (≤3 attempts within a 90 s window,
+// SPEC-BE §5) plus the simulation; a platform timeout here would spend the
+// one-per-run inspection budget mid-flight, so the declared ceiling is
+// wider than the verdict route's plan-pinned 60.
+export const maxDuration = 120;
 
 const InspectBodySchema = z.object({
   snapshotId: z.string().min(1),
