@@ -114,7 +114,9 @@ export const RewardModelingStateSchema = z.object({
   vaultBalanceRaw: z.string(),
   priceUsd: z.string().nullable(),
   state: z.enum(["modeled", "excluded"]),
-  reason: z.string().optional(),
+  // §4 canonicalization renders an absent field as null in stored JSON, so
+  // the replay path must accept both the absent and the null form (T37/44).
+  reason: z.string().nullish(),
 });
 export type RewardModelingState = z.infer<typeof RewardModelingStateSchema>;
 

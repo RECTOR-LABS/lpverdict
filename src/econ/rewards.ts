@@ -189,7 +189,10 @@ export function rewardModelingStates(
       priceUsd:
         classifyReward(rewards[i]) === "modeled" ? valuation.vReward : null,
       state: valuation.state,
-      reason: valuation.reason,
+      // Canonical discipline (§4): the reason key exists only when there is
+      // one — an explicit-undefined key would canonicalize to `null` and
+      // fail re-validation against the schema on replay (T37/44 seam).
+      ...(valuation.reason !== undefined && { reason: valuation.reason }),
     });
   });
   return { states, blocked };
