@@ -64,10 +64,10 @@
   --terminal-ring: oklch(0.556 0 0);
   --terminal-border-subtle: oklch(1 0 0 / 6%);
   --terminal-border-emphasis: oklch(1 0 0 / 18%);
-  --terminal-tint-success-label: oklch(0.75 0.15 165);
-  --terminal-tint-warning-label: oklch(0.75 0.15 85);
-  --terminal-tint-error-label: oklch(0.65 0.19 25);
-  --terminal-tint-neutral-label: oklch(0.708 0 0);
+  --terminal-tint-success-label: oklch(0.8 0.15 165);
+  --terminal-tint-warning-label: oklch(0.8 0.15 85);
+  --terminal-tint-error-label: oklch(0.8 0.19 25);
+  --terminal-tint-neutral-label: oklch(0.8 0 0);
 
   /* Status tints — the same translucent wash on either paper. */
   --tint-success: oklch(0.75 0.15 165 / 0.15);

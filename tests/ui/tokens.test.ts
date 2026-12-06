@@ -170,7 +170,7 @@ describe("component stock", () => {
       "utf8",
     );
     expect(attribution).toContain("On-chain data provided by");
-    expect(attribution).toContain("https://www.coingecko.com/en/api");
+    expect(attribution).toContain("https://www.coingecko.com/en/api/");
   });
 
   it("vendors Tremor components with Apache-2.0 attribution headers", () => {

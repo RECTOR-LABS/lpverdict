@@ -9,7 +9,7 @@ export function CgAttribution({ className }: { className?: string }) {
     <p className={cn("text-xs text-subtle", className)}>
       On-chain data provided by{" "}
       <a
-        href="https://www.coingecko.com/en/api"
+        href="https://www.coingecko.com/en/api/"
         target="_blank"
         rel="noopener noreferrer"
         className="text-subtle underline decoration-border-subtle underline-offset-2 transition-colors duration-150 ease-out-expo hover:text-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
