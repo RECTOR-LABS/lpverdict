@@ -1,0 +1,24 @@
+{
+  "snapshotId": "a78848165adf44f1d53204770ee261c584723dc73c3895009a850e8cc5e4c3c3",
+  "action": "EXIT",
+  "slot": 765,
+  "logs": [
+    "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc invoke [1]",
+    "Program log: decrease_liquidity",
+    "Program log: collect_fees",
+    "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc success"
+  ],
+  "unitsConsumed": 48135,
+  "feeLamports": "5000",
+  "tokenDeltas": [
+    {
+      "mint": "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofP",
+      "deltaRaw": "-4038000000000000"
+    },
+    {
+      "mint": "8opHzTAnfzRpPEx21XtnrVTX28YQuCpAjcn1PczScKk",
+      "deltaRaw": "-4065500000000000"
+    }
+  ],
+  "inspectReceiptHash": "8da3d0131649875bfda18ab83727ba81373bab955461982c1835c4d30c2371a4"
+}

@@ -1,0 +1,1074 @@
+{
+  "snapshotId": "f1b407479aaf4f4f3046c144caef39f891b9327774fd6dad9c34e45a0378b4d3",
+  "computedAt": "2026-12-06T01:00:00.000Z",
+  "chainSlot": 765,
+  "dataAsOf": "2026-12-06T01:00:00.000Z",
+  "usdAsOf": "2026-12-06T01:00:00.000Z",
+  "freshUntilUtc": "2026-12-06T01:01:30.000Z",
+  "modelVersion": "lpverdict-orca-clmm-v1",
+  "inputs": {
+    "position": {
+      "mint": "jwV7SyvqCSrVcKibYvurCCWr7DUmT7yRYPmY9QwvrH1",
+      "positionAccount": "9yhtivQxz8oHjFCBkxzhMs1XT9EWh5ThayNoeQ27yW86",
+      "owner": "c8fpTXm3XTRgE5maYQ24Li4L65wMYvAFomzXknxVExH",
+      "lowerTick": -192,
+      "upperTick": 320,
+      "liquidityL": "2000000000000",
+      "feeOwedA": "42",
+      "feeOwedB": "43",
+      "openingTimeUtc": null
+    },
+    "pool": {
+      "address": "7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo",
+      "dexId": "orca",
+      "feeRateHundredthsBp": 3000,
+      "protocolFeeRateBp": 3333,
+      "tickSpacing": 64,
+      "sqrtPriceX64": "18446744073709551616",
+      "currentTick": 0,
+      "liquidityPool": "1000000000000000",
+      "feeTierIndex": 0,
+      "isFixedFee": true,
+      "mints": {
+        "a": {
+          "address": "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofP",
+          "decimals": 9,
+          "symbol": "AAA",
+          "freezeAuthority": null
+        },
+        "b": {
+          "address": "8opHzTAnfzRpPEx21XtnrVTX28YQuCpAjcn1PczScKk",
+          "decimals": 6,
+          "symbol": "BBB",
+          "freezeAuthority": null
+        }
+      },
+      "lowerTick": -192,
+      "upperTick": 320
+    },
+    "discovery": {
+      "ranked": [
+        {
+          "poolAddress": "FWznbcNXWJTTZmic8NtoQENj4D7ZJzSDCU6qCJ4DTebC",
+          "volume7dB": "2000000000",
+          "rejectedReason": "VAULT_OWNED_POSITION"
+        },
+        {
+          "poolAddress": "7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo",
+          "volume7dB": "500000000"
+        }
+      ],
+      "rejections": [
+        {
+          "poolAddress": "FWznbcNXWJTTZmic8NtoQENj4D7ZJzSDCU6qCJ4DTebC",
+          "reason": "no eligible position mint owned by the candidate wallet"
+        }
+      ],
+      "selected": {
+        "poolAddress": "7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo",
+        "positionMint": "jwV7SyvqCSrVcKibYvurCCWr7DUmT7yRYPmY9QwvrH1",
+        "activeShare": "0.002"
+      },
+      "walletMode": "third_party_owner_as_fee_payer"
+    },
+    "overrides": null
+  },
+  "manifest": {
+    "endpoints": [
+      {
+        "endpoint": "onchain/networks/solana/dexes/orca/pools",
+        "params": {
+          "page": "1"
+        },
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "endpoint": "onchain/networks/solana/pools/7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo/ohlcv/minute",
+        "params": {
+          "aggregate": "1",
+          "before_timestamp": "1796518800",
+          "currency": "token",
+          "include_empty_intervals": "true",
+          "limit": "1000"
+        },
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z",
+        "cursor": "eyJvZmZzZXQiOjMwMDAwfQ"
+      },
+      {
+        "endpoint": "onchain/networks/solana/pools/7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo/ohlcv/day",
+        "params": {
+          "aggregate": "1",
+          "before_timestamp": "1796518800",
+          "currency": "usd",
+          "include_empty_intervals": "true",
+          "limit": "8"
+        },
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "endpoint": "onchain/networks/solana/pools/7EEV9QBSpZtdpV1ZDosshDB7FtqECCxvvv4cqFY75rHo/trades",
+        "params": {
+          "include_anomalous": "true"
+        },
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "endpoint": "onchain/simple/networks/solana/token_price",
+        "params": {
+          "token_addresses": "So11111111111111111111111111111111111111112,4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofP,8opHzTAnfzRpPEx21XtnrVTX28YQuCpAjcn1PczScKk,CiDwVBFgWV9E5MvXWoLgnEgn2hK7rJikbvfWavzAQz7"
+        },
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "endpoint": "onchain/networks/solana/tokens/4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofP/info",
+        "params": {},
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      }
+    ],
+    "rpcReads": [
+      {
+        "method": "getAccountInfo",
+        "contextSlot": 765,
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "method": "getMultipleAccounts",
+        "contextSlot": 765,
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "method": "getSlot",
+        "contextSlot": 765,
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "method": "getBalance",
+        "contextSlot": 765,
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      },
+      {
+        "method": "getTokenLargestAccounts",
+        "contextSlot": 765,
+        "fetchedAtUtc": "2026-12-06T01:00:00.000Z"
+      }
+    ],
+    "quota": {
+      "startRemaining": "499000",
+      "endRemaining": "498971"
+    },
+    "attribution": {
+      "coingecko": true
+    }
+  },
+  "current": {
+    "amountA": "4034692.498583",
+    "amountB": "4060596038.332644",
+    "priceP0": "1000.000000",
+    "lowerBound": "980.984088",
+    "upperBound": "1032.515853",
+    "inRange": true,
+    "feesOwedCurrent": "0.000043",
+    "principalValueB": "8095288536.915496",
+    "totalValueB": "8095288536.915539",
+    "activeShare": "0.002",
+    "exposureAPct": "49.84",
+    "exposureBPct": "50.16",
+    "inventory": {
+      "closeQuoteA": "4034692.498583",
+      "closeQuoteB": "4060596038.332644"
+    },
+    "declaredTopUp": null,
+    "warnings": [],
+    "rewardStates": [
+      {
+        "mint": "CiDwVBFgWV9E5MvXWoLgnEgn2hK7rJikbvfWavzAQz7",
+        "emissionsPerSecond": "0.85",
+        "vaultBalanceRaw": "1250000000000",
+        "priceUsd": "0.5",
+        "state": "modeled"
+      }
+    ]
+  },
+  "baselines": {
+    "hodlValue": "8095288536.915496",
+    "passiveValue": "8097336644.915336",
+    "ilPct": "0",
+    "depositHodlAllowed": false
+  },
+  "lvr": {
+    "state": "enabled",
+    "rateBPerSecond": "114.62"
+  },
+  "cells": [
+    {
+      "price": "500.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "850.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "950.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "980.984088",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 16020,
+        "outside": 22980,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1000.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 16020,
+        "outside": 22980,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1032.515853",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1050.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1150.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1300.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "1",
+      "costLevel": "base",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "963339.335893",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8096502830.196033",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-40201202.874322",
+        "EXIT": "0.000000"
+      },
+      "core": true,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "850.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.25",
+      "tirLevel": "min",
+      "coverage": "0.6",
+      "costLevel": "low",
+      "anomalyLevel": "adjusted",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": false
+      },
+      "feeIncome": {
+        "WAIT": "323811.541477",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8095863302.401617",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-39561675.079906",
+        "EXIT": "0.000000"
+      },
+      "core": false,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1150.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.50",
+      "tirLevel": "mid",
+      "coverage": "0.8",
+      "costLevel": "base",
+      "anomalyLevel": "adjusted",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "323811.541477",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8095863302.401617",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-39561675.079906",
+        "EXIT": "0.000000"
+      },
+      "core": false,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    },
+    {
+      "price": "1300.000000",
+      "horizonDays": 7,
+      "volumeQ": "0.75",
+      "tirLevel": "max",
+      "coverage": "1",
+      "costLevel": "high",
+      "anomalyLevel": "observed",
+      "endpointEligible": {
+        "WAIT": true,
+        "REBALANCE": true,
+        "REDUCE": true,
+        "EXIT": true
+      },
+      "feeIncome": {
+        "WAIT": "323811.541477",
+        "REBALANCE": "1238579.146148",
+        "REDUCE": "619289.573074",
+        "EXIT": "0"
+      },
+      "rewardIncome": {
+        "WAIT": "250953.944644",
+        "REBALANCE": "250953.944644",
+        "REDUCE": "125476.972322",
+        "EXIT": "125476.972322"
+      },
+      "netValue": {
+        "WAIT": "8095863302.401617",
+        "REBALANCE": "8056301627.321711",
+        "REDUCE": "8096028365.334884",
+        "EXIT": "8095409075.761810"
+      },
+      "delta": {
+        "REDUCE": "0.000000",
+        "REBALANCE": "-39561675.079906",
+        "EXIT": "0.000000"
+      },
+      "core": false,
+      "seriesCounts": {
+        "inside": 0,
+        "outside": 39000,
+        "straddling": 1080,
+        "missing": 240
+      }
+    }
+  ],
+  "arms": {
+    "WAIT": {
+      "action": "WAIT",
+      "bounds": {
+        "lower": "980.984088",
+        "upper": "1032.515853"
+      },
+      "liquidity": "2000000000000",
+      "activeShareAfter": "0.002",
+      "tir": {
+        "min": "0.020000",
+        "mid": "0.620000",
+        "max": "0.940000"
+      },
+      "costsByLevel": {
+        "low": {
+          "total": "0.000000",
+          "allowanceRange": [
+            "0",
+            "0.000000"
+          ],
+          "downtime": "0"
+        },
+        "base": {
+          "total": "0.000000",
+          "allowanceRange": [
+            "0",
+            "0.000000"
+          ],
+          "downtime": "0"
+        },
+        "high": {
+          "total": "0.000000",
+          "allowanceRange": [
+            "0",
+            "0.000000"
+          ],
+          "downtime": "0"
+        }
+      },
+      "reasons": [],
+      "warnings": []
+    },
+    "REBALANCE": {
+      "action": "REBALANCE",
+      "bounds": {
+        "lower": "995.000000",
+        "upper": "1005.000000"
+      },
+      "liquidity": "1998000000000",
+      "activeShareAfter": "0.42",
+      "tir": {
+        "min": "0.028000",
+        "mid": "0.868000",
+        "max": "1.316000"
+      },
+      "costsByLevel": {
+        "low": {
+          "total": "24285865.610746",
+          "allowanceRange": [
+            "0",
+            "40476442.684577"
+          ],
+          "downtime": "0"
+        },
+        "base": {
+          "total": "40476442.684577",
+          "allowanceRange": [
+            "0",
+            "40476442.684577"
+          ],
+          "downtime": "0"
+        },
+        "high": {
+          "total": "60714664.026866",
+          "allowanceRange": [
+            "0",
+            "40476442.684577"
+          ],
+          "downtime": "0"
+        }
+      },
+      "withdrawn": {
+        "a": "4034692.498583",
+        "b": "4060596038.332644"
+      },
+      "residual": {
+        "a": "16138.769994",
+        "b": "16242384.153331"
+      },
+      "candidate": {
+        "j": 0,
+        "lowerTick": -207,
+        "upperTick": 217
+      },
+      "reasons": [],
+      "warnings": []
+    },
+    "REDUCE": {
+      "action": "REDUCE",
+      "bounds": {
+        "lower": "980.984088",
+        "upper": "1032.515853"
+      },
+      "liquidity": "1000000000000",
+      "activeShareAfter": "0.001",
+      "tir": {
+        "min": "0.020000",
+        "mid": "0.620000",
+        "max": "0.940000"
+      },
+      "costsByLevel": {
+        "low": {
+          "total": "6071466.402687",
+          "allowanceRange": [
+            "0",
+            "10119110.671144"
+          ],
+          "downtime": "0"
+        },
+        "base": {
+          "total": "10119110.671144",
+          "allowanceRange": [
+            "0",
+            "10119110.671144"
+          ],
+          "downtime": "0"
+        },
+        "high": {
+          "total": "15178666.006717",
+          "allowanceRange": [
+            "0",
+            "10119110.671144"
+          ],
+          "downtime": "0"
+        }
+      },
+      "withdrawn": {
+        "a": "2017346.249291",
+        "b": "2030298019.166322"
+      },
+      "residual": {
+        "a": "2017346.249291",
+        "b": "2030298019.166322"
+      },
+      "reasons": [],
+      "warnings": []
+    },
+    "EXIT": {
+      "action": "EXIT",
+      "bounds": {
+        "lower": "980.984088",
+        "upper": "1032.515853"
+      },
+      "liquidity": "0",
+      "activeShareAfter": "0",
+      "tir": {
+        "min": "0",
+        "mid": "0",
+        "max": "0"
+      },
+      "costsByLevel": {
+        "low": {
+          "total": "3035733.201343",
+          "allowanceRange": [
+            "0",
+            "5059555.335572"
+          ],
+          "downtime": "0"
+        },
+        "base": {
+          "total": "5059555.335572",
+          "allowanceRange": [
+            "0",
+            "5059555.335572"
+          ],
+          "downtime": "0"
+        },
+        "high": {
+          "total": "7589333.003358",
+          "allowanceRange": [
+            "0",
+            "5059555.335572"
+          ],
+          "downtime": "0"
+        }
+      },
+      "withdrawn": {
+        "a": "4034692.498583",
+        "b": "4060596038.332644"
+      },
+      "residual": {
+        "a": "0",
+        "b": "0"
+      },
+      "reasons": [],
+      "warnings": []
+    }
+  },
+  "perArmReasons": {},
+  "warnings": [],
+  "excludedComponents": [
+    "MEV not captured by LVR",
+    "Historical active-liquidity changes",
+    "Taxes",
+    "Protocol exploits",
+    "Original-deposit HODL: Whirlpool position accounts carry no opening timestamp, so the deposit-time baseline is not evaluable"
+  ],
+  "selectedAction": "REBALANCE",
+  "inspectTarget": "REBALANCE",
+  "outcome": "REBALANCE",
+  "confidence": "robust",
+  "failingCells": [],
+  "priceSeries": [
+    {
+      "tsUtc": 1796518740,
+      "close": "1000.2",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1796515140,
+      "close": "1000.1",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1796511540,
+      "close": "999.8",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1796507940,
+      "close": "1000.4",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1796497140,
+      "close": "1000.0",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1796475540,
+      "close": "999.9",
+      "status": "inside"
+    },
+    {
+      "tsUtc": 1795550340,
+      "close": "978.6",
+      "status": "straddling"
+    },
+    {
+      "tsUtc": 1795546740,
+      "close": "978.4",
+      "status": "outside"
+    },
+    {
+      "tsUtc": 1795543140,
+      "close": "978.5",
+      "status": "outside"
+    },
+    {
+      "tsUtc": 1795309140,
+      "close": null,
+      "status": "missing"
+    }
+  ],
+  "seriesCounts": {
+    "inside": 16020,
+    "outside": 22980,
+    "straddling": 1080,
+    "missing": 240
+  },
+  "coverageDays": [
+    {
+      "dayUtc": "2026-11-29",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-11-30",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-12-01",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-12-02",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-12-03",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-12-04",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    },
+    {
+      "dayUtc": "2026-12-05",
+      "returnedCoverage": "0.97",
+      "swapCoverage": "0.86",
+      "lagSeconds": 84
+    }
+  ],
+  "anomaly": {
+    "fraction": "0.021",
+    "tradesValidated": 3000,
+    "notionalMismatchPct": "1.4",
+    "supported": true,
+    "reasons": []
+  },
+  "tokenRisk": {
+    "address": "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofP",
+    "holderContext": "Top 10 wallets hold 32.5% of supply; the remainder is broadly distributed"
+  },
+  "horizonDays": 7,
+  "horizonDisclosure": null,
+  "evaluationHash": "f091397e6bc0050476f39fe5e74b940eb88c7f57a3311eeac2b220b2df6eded3",
+  "verdictHash": "3e6fdca3870fca051d34452d6cafd6c0898f2ecdabb1fa4bce2557520d818ef6"
+}
