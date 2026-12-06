@@ -1,0 +1,16 @@
+{
+  "gate": "g1-candidate",
+  "runAtUtc": "2026-12-06T08:25:10.166Z",
+  "verdict": "pass",
+  "passCriterion": "Candidate fixed-fee Orca pool with CoinGecko tracking and a transferable non-vault NFT position above minDiscoveryActiveShare = 0.10% exists and is discoverable (SPEC-BE §9.1, §2 walk)",
+  "measured": "candidate pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE, position mint 4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6, activeShare 0.092596039633241889 vs minDiscoveryActiveShare 0.001; 20513 position(s) screened across 12 ranked pool(s) from 40 listed via GET /onchain/networks/solana/dexes/orca/pools; rejections 0; detail: {\"candidate\":{\"poolAddress\":\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"positionMint\":\"4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6\",\"activeShare\":\"0.092596039633241889\"},\"listing\":{\"endpoint\":\"onchain/networks/solana/dexes/orca/pools\",\"listed\":40},\"ranking\":[{\"poolAddress\":\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"volume7d\":\"871331434.7300712\",\"feeTierIndex\":4,\"tickSpacing\":4,\"cgTracked\":true},{\"poolAddress\":\"HxA6SKW5qA4o12fjVgTpXdq2YnZ5Zv1s7SB4FFomsyLM\",\"volume7d\":\"145113036.666214268\",\"feeTierIndex\":4,\"tickSpacing\":4,\"cgTracked\":true},{\"poolAddress\":\"HktfL7iwGKT5QHjywQkcDnZXScoh811k7akrMZJkCcEF\",\"volume7d\":\"113984743.805633533\",\"feeTierIndex\":8,\"tickSpacing\":8,\"cgTracked\":true},{\"poolAddress\":\"2TAgfogn8JRwwTnsGKUa6WUT5Xdv1iMEzfEDMor68X9C\",\"volume7d\":\"79773680.3814931477\",\"feeTierIndex\":16,\"tickSpacing\":16,\"cgTracked\":true},{\"poolAddress\":\"B5EwJVDuAauzUEEdwvbuXzbFFgEYnUqqS37TUM1c4PQA\",\"volume7d\":\"59200356.9569569527\",\"feeTierIndex\":8,\"tickSpacing\":8,\"cgTracked\":true},{\"poolAddress\":\"4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72\",\"volume7d\":\"52245201.3083495948\",\"feeTierIndex\":1,\"tickSpacing\":1,\"cgTracked\":true},{\"poolAddress\":\"BofA2ViUSudPBTUms2KRuG6AHNeMawjNfwqTJDgx5BKW\",\"volume7d\":\"19068146.1202760054\",\"feeTierIndex\":16,\"tickSpacing\":16,\"cgTracked\":true},{\"poolAddress\":\"3ndjN1nJVUKGrJBc1hhVpER6kWTZKHdyDrPyCJyX3CXK\",\"volume7d\":\"17507887.7615768822\",\"feeTierIndex\":1,\"tickSpacing\":1,\"cgTracked\":true},{\"poolAddress\":\"6NUiVmsNjsi4AfsMsEiaezsaV9N4N1ZrD4jEnuWNRvyb\",\"volume7d\":\"17223804.382411068\",\"feeTierIndex\":2,\"tickSpacing\":2,\"cgTracked\":true},{\"poolAddress\":\"C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz\",\"volume7d\":\"10661076.2521661269\",\"feeTierIndex\":8,\"tickSpacing\":8,\"cgTracked\":true}],\"rejections\":[]}",
+  "failAction": "Re-target (pre-Day-7 hard stop) — the lane holds and the decision is surfaced to RECTOR; never worked around",
+  "inputs": [
+    "pro-api.coingecko.com GET /onchain/networks/solana/dexes/orca/pools (pages 1-2; fallback GET /onchain/networks/solana/pools?dex=orca)",
+    "pro-api.coingecko.com GET /onchain/networks/solana/pools/<address>/ohlcv/day (seven-day volume, completed daily candles)",
+    "COINGECKO_API_KEY (header only, never URL)",
+    "SOLANA_RPC_URL + SOLANA_RPC_ALLOWLIST (names only, values never printed)",
+    "getProgramAccounts memcmp offset 8 whirlpool (position mints offset 40 len 32; selection facts offset 8 len 88)",
+    "config/policy.json minDiscoveryActiveShare"
+  ]
+}
