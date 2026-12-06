@@ -45,7 +45,7 @@ import {
   adjustDecimals,
   cmpDec,
   divDec,
-  fractionToPercent,
+  decFractionToPercent,
   mulDec,
   priceToSqrtPriceX64,
   sqrtPriceX64ToPrice,
@@ -1031,13 +1031,13 @@ function assembleReceipt(
       feesOwedCurrent,
       principalValueB,
       totalValueB,
-      activeShare: policy.s0,
       // §6.10 unit basis: the policy comparison is fraction-vs-fraction and
-      // stays that way; `exposureShares` returns fraction shares, and the
-      // receipt's Pct-named fields carry the exact percent form (×100 at
-      // this export boundary, never in the comparison or the client).
-      exposureAPct: policy.exposure.aPct === "UNKNOWN" ? "UNKNOWN" : fractionToPercent(policy.exposure.aPct),
-      exposureBPct: policy.exposure.bPct === "UNKNOWN" ? "UNKNOWN" : fractionToPercent(policy.exposure.bPct),
+      // stays that way; shares and exposures are emitted PERCENT-form at
+      // this export boundary (exact ×100 via Dec), never in the comparison
+      // or the client.
+      activeShare: decFractionToPercent(policy.s0),
+      exposureAPct: policy.exposure.aPct === "UNKNOWN" ? "UNKNOWN" : decFractionToPercent(policy.exposure.aPct),
+      exposureBPct: policy.exposure.bPct === "UNKNOWN" ? "UNKNOWN" : decFractionToPercent(policy.exposure.bPct),
       inventory: {
         closeQuoteA: inventory.quoteA.toString(),
         closeQuoteB: inventory.quoteB.toString(),
@@ -1087,11 +1087,19 @@ function hodlScopeOf(openingTimeUtc: number | null): boolean {
   return openingTimeUtc !== null;
 }
 
+/**
+ * Receipt-export boundary for the per-arm economics: the internal arms
+ * carry FRACTION-form `activeShareAfter` (the §6.7 income math consumes the
+ * fraction); the receipt's copy is the exact percent form (§6.10 unit
+ * basis), stamped here together with the policy warnings.
+ */
 function stampWarnings(arms: Record<Action, ArmEconomics>, warnings: VerdictReceipt["warnings"]): Record<Action, ArmEconomics> {
-  return Object.fromEntries(Object.entries(arms).map(([action, arm]) => [action, { ...arm, warnings }])) as Record<
-    Action,
-    ArmEconomics
-  >;
+  return Object.fromEntries(
+    Object.entries(arms).map(([action, arm]) => [
+      action,
+      { ...arm, warnings, activeShareAfter: decFractionToPercent(arm.activeShareAfter) },
+    ]),
+  ) as Record<Action, ArmEconomics>;
 }
 
 function barClassOf(

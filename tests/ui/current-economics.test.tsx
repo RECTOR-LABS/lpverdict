@@ -54,7 +54,7 @@ describe("current-economics screen (SPEC-UIUX §4 screen 5)", () => {
     expect(screen.getByText("50,850.96891568165136496 B")).toBeInTheDocument();
 
     // Active-liquidity share and the position-derived inventory (raw).
-    expect(screen.getByText("0.002 %")).toBeInTheDocument();
+    expect(screen.getByText("0.2 %")).toBeInTheDocument();
     expect(screen.getByText("31,743,785,390 raw")).toBeInTheDocument();
     expect(screen.getByText("19,107,183,440 raw")).toBeInTheDocument();
 

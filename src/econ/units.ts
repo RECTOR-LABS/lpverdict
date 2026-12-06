@@ -129,7 +129,7 @@ export function divDec(n: Dec, d: Dec, scale: number = DEC_SCALE): Dec {
  * a float. The policy comparison stays fraction-vs-fraction; only the
  * receipt's Pct-named exposure fields pass through here.
  */
-export function fractionToPercent(fraction: Dec): Dec {
+export function decFractionToPercent(fraction: Dec): Dec {
   return mulDec(fraction, "100");
 }
 

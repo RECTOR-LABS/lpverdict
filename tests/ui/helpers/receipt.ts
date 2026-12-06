@@ -16,7 +16,7 @@ function makeArm(action: Action): ArmEconomics {
     action,
     bounds: { lower: "25", upper: "400" },
     liquidity: "1000",
-    activeShareAfter: "0.01",
+    activeShareAfter: "1",
     tir: { min: "0", mid: "0", max: "0" },
     costsByLevel: {
       low: { total: "1", allowanceRange: null, downtime: "0" },
@@ -103,7 +103,7 @@ export function makeReceipt(overrides: Partial<VerdictReceipt> = {}): VerdictRec
       feesOwedCurrent: "1000",
       principalValueB: "10000",
       totalValueB: "11000",
-      activeShare: "0.01",
+      activeShare: "0.1",
       exposureAPct: "UNKNOWN",
       exposureBPct: "UNKNOWN",
       inventory: { closeQuoteA: "50", closeQuoteB: "5000" },

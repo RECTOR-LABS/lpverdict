@@ -497,7 +497,7 @@ function makeReceipt(overrides: Partial<VerdictReceipt> = {}): VerdictReceipt {
       feesOwedCurrent: "1000",
       principalValueB: "10000",
       totalValueB: "11000",
-      activeShare: "0.01",
+      activeShare: "0.1",
       exposureAPct: "UNKNOWN",
       exposureBPct: "UNKNOWN",
       inventory: { closeQuoteA: "50", closeQuoteB: "5000" },

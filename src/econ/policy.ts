@@ -167,7 +167,7 @@ export function exposureShares(
   // Unit basis (§6.10): these shares are FRACTION-form (0.995 = 99.5%) —
   // the same form the policy gates compare against. The receipt's
   // Pct-named fields convert to percent at the engine's export boundary
-  // (`fractionToPercent`); nothing downstream of this function rescales.
+  // (`decFractionToPercent`); nothing downstream of this function rescales.
   if (cmpDec(vLp, "0") <= 0) return { aPct: "UNKNOWN", bPct: "UNKNOWN" };
   return {
     aPct: divDec(mulDec(amountAHuman, priceB), vLp, SHARE_SCALE),

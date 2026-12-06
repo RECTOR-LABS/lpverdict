@@ -82,11 +82,13 @@ describe("exposure unit basis (§6.10): comparison fraction-form, receipt percen
     const receipt = parseVerdictReceipt(response.receipt);
     // The world's position holds 62.4251% / 37.5749% of the principal — the
     // receipt must carry the PERCENT strings, not the fractions 0.624251 /
-    // 0.375749 (exact-dec equality, never a float compare).
-    expect(receipt.current.exposureAPct).toBe("62.4251");
+    // 0.375749 (exact-dec equality against the independent oracle, never a
+    // float compare).
+    expect(receipt.current.exposureAPct).toBe(percentOf("0.624251"));
     expect(receipt.current.exposureBPct).toBe("37.5749");
-    // And the receipt's own warnings stay coherent with those percent fields
-    // under the ratified fraction gates (a 62% exposure never warns).
+    // Active-liquidity shares are percent-form at the receipt boundary too:
+    // the world's s0 is the fraction 0.002 (= 0.2%).
+    expect(receipt.current.activeShare).toBe(percentOf("0.002"));
     expect(receipt.current.warnings).not.toContain("SINGLE_TOKEN_RANGE_EXPOSURE");
   });
 });

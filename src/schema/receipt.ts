@@ -150,6 +150,8 @@ export const CurrentEconomicsSchema = z.object({
   feesOwedCurrent: z.string(),
   principalValueB: z.string(),
   totalValueB: z.string(),
+  // §6.10 unit basis: PERCENT-form share ("0.2" = 0.2%), converted from the
+  // fraction s0 at the engine's export boundary.
   activeShare: z.string(),
   // §6.10 unit basis: PERCENT-form strings ("62.4251" = 62.4251%); the
   // engine ×100s the fraction share at the export boundary. UNKNOWN stays
@@ -182,6 +184,8 @@ export const ArmEconomicsSchema = z.object({
   action: Action,
   bounds: z.object({ lower: z.string(), upper: z.string() }),
   liquidity: z.string(),
+  // §6.10 unit basis: PERCENT-form share, converted from the fraction s_a
+  // at the engine's export boundary (the internal arms stay fraction).
   activeShareAfter: z.string(),
   tir: z.object({ min: z.string(), mid: z.string(), max: z.string() }),
   costsByLevel: z.record(
