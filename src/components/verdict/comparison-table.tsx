@@ -1,5 +1,6 @@
 "use client";
 
+import { ArmSmallMultiples } from "@/components/charts/arm-small-multiples";
 import { ArmStates, armReasonsFor } from "@/components/verdict/arm-states";
 import { rewardExclusionNote } from "@/components/verdict/copy";
 import { HeatStrip } from "@/components/verdict/heat-strip";
@@ -238,12 +239,14 @@ export function ComparisonSection({ receipt }: { receipt: VerdictReceipt }) {
       <div className="flex flex-col gap-1">
         <h2 className="font-mono text-sm font-semibold tracking-tight">Comparison</h2>
         <p className="text-xs text-subtle">
-          Every arm against WAIT at each paired core cell, the per-arm horizon income split, and
-          the stress cells as a signed strip. Nothing here re-derives the verdict.
+          Every arm against WAIT at each paired core cell, the per-arm horizon income split, the
+          stress cells as a signed strip, and the per-arm small multiples. Nothing here re-derives
+          the verdict.
         </p>
       </div>
       <ComparisonTable receipt={receipt} />
       <HeatStrip cells={receipt.cells} failingCells={receipt.failingCells} />
+      <ArmSmallMultiples receipt={receipt} />
     </section>
   );
 }
