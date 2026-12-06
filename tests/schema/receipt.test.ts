@@ -127,7 +127,7 @@ const validReceipt = {
     feesOwedCurrent: "12.05",
     principalValueB: "8250.50",
     totalValueB: "8262.55",
-    activeShare: "0.0314",
+    activeShare: "3.14",
     exposureAPct: "50.0",
     exposureBPct: "UNKNOWN",
     inventory: { closeQuoteA: "1.512345678", closeQuoteB: "4125.25" },
@@ -182,7 +182,7 @@ const validReceipt = {
       action: "WAIT",
       bounds: { lower: "2500.00", upper: "2975.00" },
       liquidity: "1284921098947302846",
-      activeShareAfter: "0.0314",
+      activeShareAfter: "3.14",
       tir: { min: "8260.10", mid: "8262.55", max: "8265.90" },
       costsByLevel: {
         low: { total: "0.00", allowanceRange: null, downtime: "0.00" },
@@ -196,7 +196,7 @@ const validReceipt = {
       action: "REBALANCE",
       bounds: { lower: "2500.00", upper: "2975.00" },
       liquidity: "1286555400412079894",
-      activeShareAfter: "0.0312",
+      activeShareAfter: "3.12",
       tir: { min: "8262.20", mid: "8265.10", max: "8268.40" },
       costsByLevel: {
         low: { total: "41.31", allowanceRange: ["20.66", "41.31"], downtime: "2.10" },
@@ -213,7 +213,7 @@ const validReceipt = {
       action: "REDUCE",
       bounds: { lower: "2500.00", upper: "2975.00" },
       liquidity: "963690824210547134",
-      activeShareAfter: "0.0236",
+      activeShareAfter: "2.36",
       tir: { min: "8259.90", mid: "8261.80", max: "8263.70" },
       costsByLevel: {
         low: { total: "0.00", allowanceRange: null, downtime: "1.05" },

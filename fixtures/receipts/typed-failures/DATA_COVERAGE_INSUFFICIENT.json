@@ -1,0 +1,6 @@
+{
+  "code": "DATA_COVERAGE_INSUFFICIENT",
+  "measured": "OHLCV lag p95 331s",
+  "threshold": "300s",
+  "next": "Re-run later; the price grid lags beyond the coverage cap."
+}

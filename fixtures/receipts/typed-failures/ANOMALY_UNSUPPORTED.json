@@ -1,0 +1,6 @@
+{
+  "code": "ANOMALY_UNSUPPORTED",
+  "measured": "notional mismatch 2.4%",
+  "threshold": "2%",
+  "next": "Re-run later; the trade sample cannot be validated within the anomaly gate."
+}

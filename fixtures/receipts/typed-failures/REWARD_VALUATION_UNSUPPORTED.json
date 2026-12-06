@@ -1,0 +1,5 @@
+{
+  "code": "REWARD_VALUATION_UNSUPPORTED",
+  "measured": "reward price unavailable",
+  "next": "Re-run later or exclude rewards; the reward mint has no trusted USD price."
+}

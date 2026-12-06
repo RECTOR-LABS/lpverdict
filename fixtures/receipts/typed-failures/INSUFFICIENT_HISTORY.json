@@ -1,0 +1,6 @@
+{
+  "code": "INSUFFICIENT_HISTORY",
+  "measured": "returned coverage 62%",
+  "threshold": "90%",
+  "next": "Re-run later; the pool lacks enough completed bars for the horizon."
+}

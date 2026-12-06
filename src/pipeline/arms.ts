@@ -175,6 +175,10 @@ export function buildArmEconomics(
     action: "WAIT",
     bounds,
     liquidity: hybridLiquidity(currentLiquidity, decimalsA, decimalsB),
+    // Unit basis (§6.10): `activeShareAfter` is a FRACTION-form share —
+    // `postActionShare` output, consumed unchanged by the §6.7 income math
+    // in scenarios.ts. It is a share field, not a Pct-named exposure field;
+    // it is never rescaled at the receipt boundary.
     activeShareAfter: s0,
     tir: currentTir,
     costsByLevel: costsByLevel(costBase, "WAIT"),
@@ -321,7 +325,10 @@ export function replaceRemovedRebalance(
 
 /** Shared WAIT-mirror shape for a removed REBALANCE arm. */
 function waitMirror(wait: ArmEconomics, reasons: PerArmReason[]): ArmEconomics {
-  return { ...wait, action: "REBALANCE", reasons: [...reasons] };
+  // The zero residual quote is what makes the mirror a legal REBALANCE arm
+  // for the cell kernel (netValue reads it): identical economics to WAIT
+  // plus nothing — every scenario cell reads Δ_REBALANCE = 0 exactly.
+  return { ...wait, action: "REBALANCE", residual: { a: "0", b: "0" }, reasons: [...reasons] };
 }
 
 /* ───────────────────────── excluded components & LVR state ───────────────────────── */

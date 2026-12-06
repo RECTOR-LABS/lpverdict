@@ -269,7 +269,9 @@ describe("perArmReasons and the removed-REBALANCE arm", () => {
     expect(removed.REBALANCE.liquidity).toBe(removed.WAIT.liquidity);
     expect(removed.REBALANCE.tir).toEqual(removed.WAIT.tir);
     expect(removed.REBALANCE.costsByLevel).toEqual(removed.WAIT.costsByLevel);
-    expect(removed.REBALANCE.residual).toBeUndefined();
+    // The zero residual quote makes the mirror a legal REBALANCE arm for
+    // the cell kernel: netValue adds nothing, so Δ_REBALANCE reads 0.
+    expect(removed.REBALANCE.residual).toEqual({ a: "0", b: "0" });
     expect(removed.WAIT.reasons).toEqual([]);
     // A funded run passes the arms through unchanged.
     expect(replaceRemovedRebalance(ARMS, {})).toBe(ARMS);

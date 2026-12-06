@@ -122,6 +122,17 @@ export function divDec(n: Dec, d: Dec, scale: number = DEC_SCALE): Dec {
   return render(divHalfUp(parse(n) * BigInt(10) ** BigInt(scale), parse(d)), scale);
 }
 
+/**
+ * Unit-conversion seam for the receipt export boundary (§6.10 unit basis):
+ * a fraction-form share ("0.624251" meaning 62.4251%) rendered as the exact
+ * PERCENT-form string "62.4251" — a ×100 over exact `Dec` arithmetic, never
+ * a float. The policy comparison stays fraction-vs-fraction; only the
+ * receipt's Pct-named exposure fields pass through here.
+ */
+export function decFractionToPercent(fraction: Dec): Dec {
+  return mulDec(fraction, "100");
+}
+
 /** Three-way compare: −1, 0 or 1. */
 export function cmpDec(a: Dec, b: Dec): number {
   const pa = parse(a);

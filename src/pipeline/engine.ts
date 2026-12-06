@@ -45,6 +45,7 @@ import {
   adjustDecimals,
   cmpDec,
   divDec,
+  decFractionToPercent,
   mulDec,
   priceToSqrtPriceX64,
   sqrtPriceX64ToPrice,
@@ -338,6 +339,12 @@ const FRESHNESS_SECONDS = 90;
  * no verdict fields; the receipt class persists snapshot + receipt rows.
  */
 export async function computeVerdict(input: VerdictRequest, deps: Deps): Promise<VerdictResponse> {
+  // A `rejection-*`/`failure-*` fixture slug serves its bound §8 response
+  // directly (Task 46): the pipeline never runs, so the UI's axe sweep can
+  // reach the rejection and terminal-failure screens deterministically.
+  if (deps.fixtureResponse !== null) {
+    return deps.fixtureResponse;
+  }
   const reads: SourceRead[] = [];
   const cg = recordingCg(deps.cg, reads, deps.nowUtc);
   const rpc = recordingRpc(deps.rpc, reads, deps.nowUtc);
@@ -1024,9 +1031,13 @@ function assembleReceipt(
       feesOwedCurrent,
       principalValueB,
       totalValueB,
-      activeShare: policy.s0,
-      exposureAPct: policy.exposure.aPct,
-      exposureBPct: policy.exposure.bPct,
+      // §6.10 unit basis: the policy comparison is fraction-vs-fraction and
+      // stays that way; shares and exposures are emitted PERCENT-form at
+      // this export boundary (exact ×100 via Dec), never in the comparison
+      // or the client.
+      activeShare: decFractionToPercent(policy.s0),
+      exposureAPct: policy.exposure.aPct === "UNKNOWN" ? "UNKNOWN" : decFractionToPercent(policy.exposure.aPct),
+      exposureBPct: policy.exposure.bPct === "UNKNOWN" ? "UNKNOWN" : decFractionToPercent(policy.exposure.bPct),
       inventory: {
         closeQuoteA: inventory.quoteA.toString(),
         closeQuoteB: inventory.quoteB.toString(),
@@ -1076,11 +1087,19 @@ function hodlScopeOf(openingTimeUtc: number | null): boolean {
   return openingTimeUtc !== null;
 }
 
+/**
+ * Receipt-export boundary for the per-arm economics: the internal arms
+ * carry FRACTION-form `activeShareAfter` (the §6.7 income math consumes the
+ * fraction); the receipt's copy is the exact percent form (§6.10 unit
+ * basis), stamped here together with the policy warnings.
+ */
 function stampWarnings(arms: Record<Action, ArmEconomics>, warnings: VerdictReceipt["warnings"]): Record<Action, ArmEconomics> {
-  return Object.fromEntries(Object.entries(arms).map(([action, arm]) => [action, { ...arm, warnings }])) as Record<
-    Action,
-    ArmEconomics
-  >;
+  return Object.fromEntries(
+    Object.entries(arms).map(([action, arm]) => [
+      action,
+      { ...arm, warnings, activeShareAfter: decFractionToPercent(arm.activeShareAfter) },
+    ]),
+  ) as Record<Action, ArmEconomics>;
 }
 
 function barClassOf(

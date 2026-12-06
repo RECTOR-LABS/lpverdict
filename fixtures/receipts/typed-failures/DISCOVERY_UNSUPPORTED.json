@@ -1,0 +1,6 @@
+{
+  "code": "DISCOVERY_UNSUPPORTED",
+  "measured": "active share 26.3%",
+  "threshold": "25%",
+  "next": "Re-run with another position; every candidate pool fails the discovery policy."
+}

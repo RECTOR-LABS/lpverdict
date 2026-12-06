@@ -1,0 +1,6 @@
+{
+  "code": "POOL_PRICE_MISMATCH",
+  "measured": "\u03c4-scaled deviation 3.2bp",
+  "threshold": "1bp",
+  "next": "Re-run the analysis; the pool price disagrees with its own bars."
+}

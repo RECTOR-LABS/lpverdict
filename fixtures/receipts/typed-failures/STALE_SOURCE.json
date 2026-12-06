@@ -1,0 +1,6 @@
+{
+  "code": "STALE_SOURCE",
+  "measured": "data age 112s",
+  "threshold": "90s",
+  "next": "Re-run the analysis; a source answered outside the freshness window."
+}

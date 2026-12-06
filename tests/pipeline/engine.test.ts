@@ -454,7 +454,7 @@ describe("computeVerdict (fixture mode, end to end)", () => {
     expect(receipt.lvr.state).toBe("enabled");
     // The scenario is priced in receipt fields, not invented ones.
     expect(receipt.current.priceP0).toBe("1000");
-    expect(receipt.current.activeShare).toBe("0.002");
+    expect(receipt.current.activeShare).toBe("0.2");
     expect(receipt.horizonDays).toBe(7);
   });
 

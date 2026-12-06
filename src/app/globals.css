@@ -1,26 +1,309 @@
+/* Hallmark · LPVerdict token spine · shape: app screen · genre: atmospheric · theme: pinned (by request — Plan decisions) · surface: absolute · posture: restrained · palette: pure-black terminal, hue only as chart series and status tints · type: Inter + system mono, tabular numerals · motion: one easing cubic-bezier(0.16, 1, 0.3, 1), 150–200ms snaps */
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V5 · weakest: E, vendored Tremor surfaces unverified in-browser; colors and motion clamped to tokens until Task 46 exercises them */
+/* Hallmark · waive 22 · neutral scale is the plan's pinned terminal palette · achromatic by design: hue lives only in the chart series and status labels */
+/* Hallmark · waive 7b · light card/popover pair is the Plan-decision oklch(1 0 0) · pure white is the pinned AA baseline against the 0.985 paper */
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Token spine — Plan decisions (SPEC-FE §1, SPEC-UIUX §1a/§1b).
+ * Dark-default pure-black trading terminal: every color and font in the app
+ * resolves through these tokens; no literal color past this block.
+ * `:root` carries the WCAG-AA light pair, the `--terminal-*` palette the dark
+ * pair, and `.dark` (default on <html>) composes the two.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.145 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.945 0 0);
+  --secondary-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.945 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.945 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  --destructive: oklch(0.55 0.19 25);
+  --border: oklch(0.145 0 0 / 12%);
+  --input: oklch(0.145 0 0 / 12%);
+  --ring: oklch(0.45 0 0);
+  --border-subtle: oklch(0.145 0 0 / 8%);
+  --border-emphasis: oklch(0.145 0 0 / 22%);
+
+  /* Status badge labels for the light paper (AA against the 15% tints). */
+  --tint-success-label: oklch(0.4 0.1 165);
+  --tint-warning-label: oklch(0.42 0.1 85);
+  --tint-error-label: oklch(0.42 0.16 25);
+  --tint-neutral-label: oklch(0.25 0 0);
+
+  /* Terminal palette — the dark (default) pair, composed by `.dark`. */
+  --terminal-background: oklch(0 0 0);
+  --terminal-foreground: oklch(0.985 0 0);
+  --terminal-card: oklch(0.145 0 0);
+  --terminal-card-foreground: oklch(0.985 0 0);
+  --terminal-popover: oklch(0.145 0 0);
+  --terminal-popover-foreground: oklch(0.985 0 0);
+  --terminal-primary: oklch(0.985 0 0);
+  --terminal-primary-foreground: oklch(0.145 0 0);
+  --terminal-secondary: oklch(0.205 0 0);
+  --terminal-secondary-foreground: oklch(0.985 0 0);
+  --terminal-muted: oklch(0.205 0 0);
+  --terminal-muted-foreground: oklch(0.708 0 0);
+  --terminal-accent: oklch(0.205 0 0);
+  --terminal-accent-foreground: oklch(0.985 0 0);
+  --terminal-destructive: oklch(0.55 0.19 25);
+  --terminal-border: oklch(1 0 0 / 10%);
+  --terminal-input: oklch(1 0 0 / 10%);
+  --terminal-ring: oklch(0.556 0 0);
+  --terminal-border-subtle: oklch(1 0 0 / 6%);
+  --terminal-border-emphasis: oklch(1 0 0 / 18%);
+  --terminal-tint-success-label: oklch(0.8 0.15 165);
+  --terminal-tint-warning-label: oklch(0.8 0.15 85);
+  --terminal-tint-error-label: oklch(0.8 0.19 25);
+  --terminal-tint-neutral-label: oklch(0.8 0 0);
+
+  /* Status tints — the same translucent wash on either paper. */
+  --tint-success: oklch(0.75 0.15 165 / 0.15);
+  --tint-warning: oklch(0.75 0.15 85 / 0.15);
+  --tint-error: oklch(0.55 0.19 25 / 0.15);
+  --tint-neutral: oklch(0.708 0 0 / 0.15);
+
+  /* Chart series (SPEC-UIUX §1b) — fixed chart-1…4 arm slots (WAIT, REBALANCE, REDUCE, EXIT). */
+  --chart-1: oklch(0.70 0.17 245);
+  --chart-2: oklch(0.75 0.15 165);
+  --chart-3: oklch(0.75 0.15 85);
+  --chart-4: oklch(0.55 0.01 255);
+  --chart-5: oklch(0.45 0.01 255);
+
+  /* Minimal radii: 6px base, 4px badge/input tier (SPEC-UIUX §1a). */
+  --radius: 0.375rem;
+
+  /* The one easing (ADR-12 motion floor). */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  --background: var(--terminal-background);
+  --foreground: var(--terminal-foreground);
+  --card: var(--terminal-card);
+  --card-foreground: var(--terminal-card-foreground);
+  --popover: var(--terminal-popover);
+  --popover-foreground: var(--terminal-popover-foreground);
+  --primary: var(--terminal-primary);
+  --primary-foreground: var(--terminal-primary-foreground);
+  --secondary: var(--terminal-secondary);
+  --secondary-foreground: var(--terminal-secondary-foreground);
+  --muted: var(--terminal-muted);
+  --muted-foreground: var(--terminal-muted-foreground);
+  --accent: var(--terminal-accent);
+  --accent-foreground: var(--terminal-accent-foreground);
+  --destructive: var(--terminal-destructive);
+  --border: var(--terminal-border);
+  --input: var(--terminal-input);
+  --ring: var(--terminal-ring);
+  --border-subtle: var(--terminal-border-subtle);
+  --border-emphasis: var(--terminal-border-emphasis);
+  --tint-success-label: var(--terminal-tint-success-label);
+  --tint-warning-label: var(--terminal-tint-warning-label);
+  --tint-error-label: var(--terminal-tint-error-label);
+  --tint-neutral-label: var(--terminal-tint-neutral-label);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-emphasis: var(--border-emphasis);
+  --color-tint-success: var(--tint-success);
+  --color-tint-warning: var(--tint-warning);
+  --color-tint-error: var(--tint-error);
+  --color-tint-neutral: var(--tint-neutral);
+  --color-tint-success-label: var(--tint-success-label);
+  --color-tint-warning-label: var(--tint-warning-label);
+  --color-tint-error-label: var(--tint-error-label);
+  --color-tint-neutral-label: var(--tint-neutral-label);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Inter via next/font (--font-inter set on <body>); mono is the system stack. */
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-inter);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* 2px / 4px / 6px — every derived key stays inside the 4–6px register ceiling. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-scale-in: scale-in 150ms var(--ease-out-expo) both;
+  --animate-fade-in: fade-in 150ms var(--ease-out-expo) both;
+  --animate-fade-in-blur: fade-in-blur 200ms var(--ease-out-expo) both;
+  --animate-slide-up-fade: slide-up-fade 200ms var(--ease-out-expo) both;
+  --animate-slide-down-fade: slide-down-fade 200ms var(--ease-out-expo) both;
+  --animate-slide-left-fade: slide-left-fade 200ms var(--ease-out-expo) both;
+  --animate-slide-right-fade: slide-right-fade 200ms var(--ease-out-expo) both;
+  --animate-spinner: spinner 600ms linear infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Keyframes authored so the natural state is the final state — disabling the
+   animation under reduced motion leaves content visible and static. */
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-body {
-  background: var(--background);
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in-blur {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes slide-up-fade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-down-fade {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-left-fade {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-right-fade {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Text tiers (SPEC-UIUX §1a): emphasis / subtle / muted (subtle at 80%). */
+@utility text-emphasis {
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+@utility text-subtle {
+  color: var(--muted-foreground);
+}
+
+/* Tailwind also generates .text-muted from the --color-muted theme key (full
+   muted surface color) and emits it after static utilities, so the tier is
+   re-declared with doubled specificity to win the cascade deterministically. */
+@layer utilities {
+  .text-muted.text-muted {
+    color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  ::selection {
+    background-color: var(--border-emphasis);
+    color: var(--foreground);
+  }
+  html {
+    @apply font-sans;
+    overflow-x: clip;
+    scrollbar-color: var(--border-emphasis) transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overflow-x: clip;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

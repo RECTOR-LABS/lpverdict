@@ -23,8 +23,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { z } from "zod";
+
 import { CoinGeckoClient } from "@/providers/coingecko";
 import { RpcClient } from "@/providers/rpc";
+import { ImportRejectionReason, VerdictResponseSchema, type VerdictResponse } from "@/schema/receipt";
 import { createStore, type SnapshotStore } from "@/storage/store";
 
 /**
@@ -45,6 +48,12 @@ export interface Deps {
   store: SnapshotStore;
   /** The selected fixture scenario; null in live mode. */
   fixtureScenario: string | null;
+  /**
+   * A `rejection-*`/`failure-*` slug's bound response (Task 46): served
+   * directly instead of running the pipeline, so the UI's axe sweep reaches
+   * the rejection and terminal-failure screens. Null everywhere else.
+   */
+  fixtureResponse: VerdictResponse | null;
   /** The run clock (ISO-8601 UTC) stamped into snapshots and receipts. */
   nowUtc(): string;
 }
@@ -91,6 +100,55 @@ export function fixtureRunClock(baseUtc: string): () => string {
   return () => new Date(Date.parse(baseUtc) + ordinal * FIXTURE_CLOCK_STEP_MS).toISOString();
 }
 
+/** The shape of a bound import-rejection fixture file (`{ reason }`). */
+const BoundRejectionSchema = z.object({ reason: ImportRejectionReason });
+
+/** Slug prefixes served directly as their bound response (Task 46). */
+const DIRECT_RESPONSE_SLUGS = [
+  {
+    pattern: /^rejection-([a-z0-9-]+)$/,
+    kind: "rejection",
+    dir: path.join("receipts", "import-rejections"),
+  },
+  {
+    pattern: /^failure-([a-z0-9-]+)$/,
+    kind: "typed_failure",
+    dir: path.join("receipts", "typed-failures"),
+  },
+] as const;
+
+/**
+ * Resolves a `rejection-*`/`failure-*` scenario slug to the §8 response its
+ * bound receipts fixture represents: the slug's kebab tail is the taxonomy
+ * member (`rejection-non-orca-position` → `NON_ORCA_POSITION`), and the
+ * fixture file is the canonical receipt fixture every UI test imports by
+ * name. Any other scenario name binds nothing. Unreadable or off-contract
+ * fixture files throw — an authoring defect, like an unreadable clock.
+ */
+function boundDirectResponse(fixtureRoot: string, scenario: string): VerdictResponse | null {
+  for (const slug of DIRECT_RESPONSE_SLUGS) {
+    const match = slug.pattern.exec(scenario);
+    if (match === null) continue;
+    const member = match[1].toUpperCase().replaceAll("-", "_");
+    const rel = path.join(slug.dir, `${member}.json`);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(path.join(fixtureRoot, rel), "utf8"));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`fixture scenario ${scenario} binds an unreadable response file ${rel} (${message})`);
+    }
+    // Boundary parse: the bound file is repo-controlled JSON, but its shape
+    // is contract, not assumption — a drifted fixture fails loudly here.
+    const response =
+      slug.kind === "rejection"
+        ? { class: "rejection", reason: BoundRejectionSchema.parse(parsed).reason }
+        : { class: "typed_failure", failure: parsed };
+    return VerdictResponseSchema.parse(response);
+  }
+  return null;
+}
+
 /**
  * Builds the pipeline's providers and store. Throws `InvalidScenarioError`
  * (route-mapped to 400) on a malformed scenario name; provider construction
@@ -102,6 +160,22 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
   if (fixtureRoot !== null) {
     // Fixture mode: zero network calls; the scenario directory is the world.
     const scenario = sanitizeScenarioName(scenarioParam);
+    if (scenario !== null) {
+      const bound = boundDirectResponse(fixtureRoot, scenario);
+      if (bound !== null) {
+        return {
+          cg: new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir: fixtureRoot }),
+          rpc: RpcClient.fromEnv({ fixtureDir: fixtureRoot }),
+          store: overrides.store ?? createStore(),
+          fixtureScenario: scenario,
+          fixtureResponse: bound,
+          // The bound path runs no pipeline and stamps no snapshot, so it
+          // reads no scenario clock — a root without now-utc.json serves
+          // bound slugs fine. The clock stays overridable for tests.
+          nowUtc: overrides.nowUtc ?? (() => new Date().toISOString()),
+        };
+      }
+    }
     const fixtureDir = scenario === null ? fixtureRoot : path.join(fixtureRoot, "scenarios", scenario);
     const cg = new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir });
     const rpc = RpcClient.fromEnv({ fixtureDir });
@@ -111,6 +185,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       rpc,
       store: overrides.store ?? createStore(),
       fixtureScenario: scenario,
+      fixtureResponse: null,
       nowUtc,
     };
   }
@@ -122,6 +197,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
     rpc: RpcClient.fromEnv(),
     store: overrides.store ?? createStore(),
     fixtureScenario: null,
+    fixtureResponse: null,
     nowUtc: overrides.nowUtc ?? (() => new Date().toISOString()),
   };
 }

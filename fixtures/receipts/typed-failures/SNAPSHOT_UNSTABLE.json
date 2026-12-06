@@ -1,0 +1,6 @@
+{
+  "code": "SNAPSHOT_UNSTABLE",
+  "measured": "|\u0394L_other|/L_other = 2.41%",
+  "threshold": "2%",
+  "next": "Re-run the analysis; the pool state changed between snapshot passes."
+}

@@ -1,0 +1,5 @@
+{
+  "code": "CURSOR_FAILURE",
+  "measured": "cursor page 3",
+  "next": "Re-run the analysis; provider pagination expired mid-run."
+}
