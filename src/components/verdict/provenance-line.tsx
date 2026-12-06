@@ -6,7 +6,7 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
-import { rewardExclusionNote } from "@/components/verdict/income-category-bar";
+import { rewardExclusionNote } from "@/components/verdict/copy";
 import { formatValue } from "@/lib/format";
 import type { VerdictReceipt } from "@/schema/receipt";
 

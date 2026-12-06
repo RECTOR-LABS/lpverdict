@@ -1,6 +1,7 @@
 "use client";
 
 import { CategoryBar } from "@/components/tremor/category-bar";
+import { rewardExclusionNote } from "@/components/verdict/copy";
 import { formatValue } from "@/lib/format";
 
 /**
@@ -11,17 +12,9 @@ import { formatValue } from "@/lib/format";
  * space from the receipt's decimal strings (never float-parsed); every
  * displayed value is the receipt field through `formatValue`. When the
  * receipt excluded the reward (DR-3/ADR-6), the rewards legend renders the
- * typed reason — a disclosed exclusion, never a zero presented as a measured
- * absence.
+ * typed reason — a disclosed exclusion, never a zero presented as a
+ * measured absence.
  */
-
-/**
- * The §6.2 exclusion wording, pinned here so the legend and the provenance
- * line cannot drift apart: the reason is receipt copy, rendered verbatim.
- */
-export function rewardExclusionNote(excluded: string): string {
-  return `rewards excluded: ${excluded}`;
-}
 
 /**
  * Exact decimal-string → scaled BigInt (digits only, no float parsing). Both

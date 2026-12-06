@@ -7,6 +7,7 @@ import { CgAttribution } from "@/components/attribution";
 import { CurrentEconomics } from "@/components/economics/current-economics";
 import { ScenarioEconomics } from "@/components/economics/scenario-economics";
 import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
+import { ComparisonSection } from "@/components/verdict/comparison-table";
 import { VerdictHero } from "@/components/verdict/verdict-hero";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,8 +39,11 @@ export type RunOverrides = {
 
 type SettledState = Extract<PipelineState, { phase: "verdict" | "failure" }>;
 
-/** One neutral placeholder card per verdict section the later tasks mount into. */
-const RECEIPT_SECTIONS = ["Comparison", "Inspection"] as const;
+/**
+ * One neutral placeholder card per verdict section the later tasks mount
+ * into (Inspection remains; Comparison mounted with Task 52).
+ */
+const RECEIPT_SECTIONS = ["Inspection"] as const;
 
 function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"] }) {
   return (
@@ -185,6 +189,7 @@ export function PipelineView({
       <VerdictHero receipt={receipt} />
       <CurrentEconomics current={receipt.current} pool={receipt.inputs.pool} tokenRisk={receipt.tokenRisk} />
       <ScenarioEconomics receipt={receipt} />
+      <ComparisonSection receipt={receipt} />
       {RECEIPT_SECTIONS.map((section) => (
         <Card key={section} data-slot={`placeholder-${section.toLowerCase().replace(" ", "-")}`}>
           <CardHeader>
