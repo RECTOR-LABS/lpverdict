@@ -209,9 +209,11 @@ const TOKEN_2022_PROGRAM_ID = "TokenzQdBNjLzt6CfTDu9tPqXLNBRdsS9su9tM4hRSo3";
  * mint[32] owner[32] amount u64 LE; extensions append under Token-2022).
  * Identity read, not an economics read: freshness screens belong to the
  * import's same-slot phases, which re-read everything with slot
- * assertions.
+ * assertions. Exported for the gate scripts that need the same read-only
+ * identity (G6 feeds it to the §5 snapshot as the recorded owner); the
+ * per-gate copies in g4/g5 consolidate at final review.
  */
-async function resolveNftHolder(rpc: RpcClient, positionMint: string): Promise<string> {
+export async function resolveNftHolder(rpc: RpcClient, positionMint: string): Promise<string> {
   const read = await rpc.getMultipleAccountsSameSlot([positionMint]);
   const mintAccount = read.accounts[0];
   if (mintAccount === null) {
