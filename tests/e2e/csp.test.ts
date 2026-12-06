@@ -9,14 +9,16 @@ import { expect, test } from "@playwright/test";
  *
  * Asserted here against the production server (`pnpm start` via the
  * Playwright webServer): header presence and the full directive set on
- * representative routes (a page, a stored-receipt page, a route handler), and
- * nonce rotation between consecutive requests. The suite does NOT assert the
- * nonce inside the SSR HTML: with the pinned `next build --turbopack`
- * toolchain Next's renderer does not stamp its script tags (upstream
- * vercel/next.js#93094, #96063 — verified on next@15.5.29: the flight payload
- * carries `"nonce":"$undefined"`; a plain `next build` stamps every script).
- * The middleware-side forwarding per the documented pattern is implemented in
- * `src/middleware.ts` either way.
+ * representative routes (a page, a stored-receipt page, a route handler),
+ * nonce rotation between consecutive requests, and — on the dynamic
+ * stored-receipt page — the nonce reaching Next's SSR output (every script
+ * tag carries the response's own nonce, verified for the middleware →
+ * renderer forwarding). The static prerendered routes (`/`, `/legend`) are
+ * asserted at HEADER level only: a build-time HTML artifact cannot embed a
+ * per-request nonce, so their inline bootstrap scripts stay unnonced under
+ * `strict-dynamic` (Chromium shows CSP violations there — see the task
+ * report). Making those two routes render per-request is a page-owner
+ * decision, not a middleware property.
  */
 
 /** The §10 matrix; the nonce is the only per-request part. */
@@ -67,6 +69,21 @@ test.describe("production CSP (SPEC-FE §10)", () => {
       expect(parseCsp(header)).toEqual(expected);
     });
   }
+
+  test("the nonce reaches Next's SSR output on the dynamic `/replay/x`", async ({ request }) => {
+    const response = await request.get("/replay/x");
+    const header = cspHeaderOf(response);
+    const nonce = nonceOf(header);
+    const body = await response.text();
+    // The middleware → renderer forwarding, verified: every script tag — the
+    // inline flight-data bootstrap scripts included — carries the response's
+    // own nonce, so hydration is authorized under 'strict-dynamic'.
+    expect(body).toContain(`nonce="${nonce}"`);
+    for (const match of body.matchAll(/<script([^>]*)>/g)) {
+      const tag = match[1];
+      if (!tag.includes("src=")) expect(tag, "inline script carries the nonce").toContain(`nonce="${nonce}"`);
+    }
+  });
 
   test("consecutive requests rotate the nonce", async ({ request }) => {
     const first = nonceOf(cspHeaderOf(await request.get("/")));
