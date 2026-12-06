@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 24" width="200" height="48" role="img" aria-label="LPVerdict">
+  <title>LPVerdict wordmark</title>
+  <!-- "LPVerdict" hand-drawn on the 24-unit grid: blocky/condensed geometric, squared terminals, 3-unit stroke, cap height 24, x-height 15, ascenders to 24, tight 1-unit tracking. Outlines only — no <text>, no webfont. Ink inherits currentColor. -->
+  <g fill="currentColor">
+    <!-- L · V · e · r · d · i · c · t -->
+    <path d="M0,0h3v21h7v3h-10Z M24,0h4v8h-4Z M34,0h4v8h-4Z M26,8h4v8h-4Z M32,8h4v8h-4Z M28,16h6v8h-6Z M39,9h12v3h-12Z M39,9h3v15h-3Z M48,9h3v6h-3Z M39,15h12v3h-12Z M39,21h9v3h-9Z M52,9h3v15h-3Z M52,9h9v3h-9Z M58,9h3v6h-3Z M62,9h3v15h-3Z M62,9h12v3h-12Z M71,0h3v24h-3Z M62,21h12v3h-12Z M75,9h3v15h-3Z M75,3h3v3h-3Z M79,9h12v3h-12Z M79,21h12v3h-12Z M79,9h3v15h-3Z M94,3h3v21h-3Z M92,9h8v3h-8Z"/>
+    <!-- P (counter cut with evenodd) -->
+    <path fill-rule="evenodd" d="M11,0h12v15h-9v9h-3Z M14,3h6v9h-6Z"/>
+  </g>
+</svg>
