@@ -1,0 +1,19 @@
+{
+  "gate": "g5-rpc-tolerances",
+  "runAtUtc": "2026-12-06T10:12:52.885Z",
+  "verdict": "pass",
+  "passCriterion": "On the fixed candidate pool (SPEC-BE §9.5): RPC tolerances behave as specified — getMultipleAccounts snapshot consistency (two finalized passes: bytes change only when the context slot advances, the slot never moves backward), the two-slot lag bound (getSlot(finalized) − accountContextSlot ≤ slotLagMax, re-derived per pass), getFeeForMessage returns a usable estimate for the engine's message class, getRecentPrioritizationFees returns samples, and simulateTransaction honors the specified flags (sigVerify=false, replaceRecentBlockhash=true) — fail-closed on any exceeded bound",
+  "measured": "rpc tolerances pass on pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE: two-pass getMultipleAccountsSameSlot consistent (slots 478143658..478143658, pool 653B + mint 82B identical at equal slots); finalized-context lag 0/0 within slotLagMax 2; getFeeForMessage returned 5000 lamports at slot 478143659; getRecentPrioritizationFees returned 150 sample(s) (min 0, max 0 micro-lamports/CU); simulateTransaction (sigVerify=false, replaceRecentBlockhash=true) accepted the unsigned probe (150 CU) and the stale-blockhash probe (err null — lifetime replacement honored); detail: {\"candidateOfRecordFile\":\"g1-candidate-2026-12-06.json\",\"candidatePool\":\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"candidatePositionMint\":\"4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6\",\"finalizedSlot\":478143658,\"snapshot\":{\"addresses\":[\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6\"],\"pass1Slot\":478143658,\"pass2Slot\":478143658,\"accounts\":[{\"address\":\"Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE\",\"presentPass1\":true,\"presentPass2\":true,\"byteLenPass1\":653,\"byteLenPass2\":653,\"bytesIdentical\":true},{\"address\":\"4qM6KLrip8VDgg3qMuM87Gk7gkKsG3AGiD2nXPJvnMr6\",\"presentPass1\":true,\"presentPass2\":true,\"byteLenPass1\":82,\"byteLenPass2\":82,\"bytesIdentical\":true}]},\"slotLag\":{\"max\":2,\"pass1Lag\":0,\"pass2Lag\":0},\"feeProbe\":{\"payer\":\"HdHZe1MvhGSDQ32BBc6AimGpCtGjhb7295akaPVckQ3s\",\"payerRole\":\"position NFT holder — DR-1 presumed fee payer, unsigned probe\",\"instruction\":\"System 0-lamport self-transfer (constant bytes)\",\"lifetime\":{\"blockhash\":\"J5pAGaZsLmhcNoJB3Q78Y4HQnDc64THcj6K6JYCYmkf1\",\"lastValidBlockHeight\":\"456153017\"},\"lamports\":\"5000\",\"slotContext\":478143659},\"priorityFees\":{\"count\":150,\"minMicroLamportsPerCu\":\"0\",\"maxMicroLamportsPerCu\":\"0\"},\"simulate\":{\"flags\":\"sigVerify=false replaceRecentBlockhash=true commitment=finalized encoding=base64\",\"primary\":{\"err\":\"null\",\"unitsConsumed\":150,\"logCount\":2},\"staleBlockhashProbe\":{\"blockhash\":\"11111111111111111111111111111111\",\"err\":\"null\",\"unitsConsumed\":150,\"logCount\":2}},\"reasons\":[]}",
+  "failAction": "Re-target before Day 7 — an RPC tolerance failure is surfaced to RECTOR with the measured bound; never worked around",
+  "inputs": [
+    "evidence/day-1/g1-candidate-<date>.json (candidate of record; never re-ranked here)",
+    "SOLANA_RPC_URL + SOLANA_RPC_ALLOWLIST (names only, values never printed)",
+    "getSlot finalized + getMultipleAccountsSameSlot finalized, two passes over the pool and position-mint accounts (snapshot consistency)",
+    "config/policy.json slotLagMax (two-slot lag bound, re-derived per pass)",
+    "getLatestBlockhash finalized (probe lifetime; never fabricated)",
+    "getFeeForMessage — unsigned System 0-lamport self-transfer message, position NFT holder as presumed fee payer (DR-1)",
+    "getRecentPrioritizationFees",
+    "simulateTransaction sigVerify=false replaceRecentBlockhash=true commitment=finalized encoding=base64 (unsigned probes: real blockhash + 32-byte zero blockhash)",
+    "getTokenLargestAccounts + holder token account owner decode (position NFT holder, read-only)"
+  ]
+}
