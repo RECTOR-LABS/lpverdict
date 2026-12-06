@@ -127,6 +127,20 @@ export type MarketData = {
   low7: Dec;
   high7: Dec;
   anomaly: AnomalyResult;
+  /**
+   * The §6.7 inputs `anomaly` was derived from, exposed verbatim so the
+   * §9.3 gate (Task 31) re-derives its reconciliation from the identical
+   * sample instead of re-fetching (§7.2 quota; the UTC-day cache stays the
+   * one sample per day). Trades carry raw base units; volumes carry the
+   * B × 10^((dA+dB)/2) match-scale convention through `sqrtDec` — never a
+   * decimal shift.
+   */
+  anomalyInputs: {
+    sample: Trade[];
+    candleByMinute: Map<number, { low: Dec; high: Dec }>;
+    ohlcvVolumeB: Dec;
+    sampledWindowVolumeB: Dec;
+  };
   coverageDays: {
     dayUtc: string;
     returnedCoverage: Dec;
@@ -601,9 +615,13 @@ function coverageByUtcDay(
  * the derived result is cached in-process per pool and day — a re-load in
  * the same UTC day never re-paginates trades. The §7.3 stream findings are
  * cached with it: a cache hit must reproduce the same MarketData as the
- * load that populated it, findings included.
+ * load that populated it — findings and the §9.3 reconciliation inputs
+ * included.
  */
-const anomalyCache = new Map<string, { anomaly: AnomalyResult; tradeFindings: string[] }>();
+const anomalyCache = new Map<
+  string,
+  { anomaly: AnomalyResult; tradeFindings: string[]; inputs: MarketData["anomalyInputs"] }
+>();
 
 export function resetAnomalySampleCache(): void {
   anomalyCache.clear();
@@ -688,6 +706,7 @@ export async function loadMarketData(
   const cachedSample = anomalyCache.get(cacheKey);
   let anomaly: AnomalyResult;
   let tradeFindings: string[];
+  let anomalyInputs: MarketData["anomalyInputs"];
   if (cachedSample === undefined) {
     let tradesRaw: unknown[];
     try {
@@ -709,9 +728,41 @@ export async function loadMarketData(
       [mintB, decimalsB],
     ]);
     const trades = tradesRaw.map((raw) => toTrade(raw, decimalsByMint));
-    const dataAsOfUnix = lastCompletedOpen + SECONDS_PER_MINUTE;
-    const sample = trades.filter((t) => t.blockTimeUtc >= dataAsOfUnix - ANOMALY_WINDOW_SECONDS);
-    tradeFindings = validateTradeStream(sample);
+    // The §9.3 reconciliation must compare like-for-like minutes, and Task
+    // 13's notional population IS its sample — so the sample itself is
+    // bounded to fully covered minutes:
+    // - Trades past the newest RETURNED bar are dropped: their minutes are
+    //   synthesized (flat price, zero volume), so a band check there reads
+    //   a fabricated price and their notional counts against no volume
+    //   (G2 measured bar publication at p95 ≈ 58s lag).
+    // - The feed's oldest page cuts mid-minute (its trades would count
+    //   against a full boundary-minute volume) and the newest trade minute
+    //   is partial on one or both provider sides (the trade feed head lags
+    //   the fetch; a freshly published bar's volume can still be filling).
+    //   One minute of margin each side removes both edges; a feed spanning
+    //   no fully covered minute yields an empty sample and Task 13's
+    //   `empty_sample` reason — fail-closed, never fabricated.
+    const dataEdgeUnix = returnedBars[returnedBars.length - 1]!.intervalStartUtc;
+    const edgeBounded = trades.filter(
+      (t) => t.blockTimeUtc >= dataEdgeUnix - ANOMALY_WINDOW_SECONDS && t.blockTimeUtc < dataEdgeUnix,
+    );
+    // §7.3 stream hygiene runs on the trailing-day population at the data
+    // edge, in the provider's newest-first order (the nonmonotonic check
+    // reads that order) — the comparable trim below is a reconciliation
+    // decision, not a hygiene one, so findings keep covering the full
+    // bounded stream.
+    tradeFindings = validateTradeStream(edgeBounded);
+    const ordered = [...edgeBounded].sort((a, b) => a.blockTimeUtc - b.blockTimeUtc);
+    const windowStartSec =
+      Math.floor((ordered[0]?.blockTimeUtc ?? 0) / SECONDS_PER_MINUTE) * SECONDS_PER_MINUTE +
+      SECONDS_PER_MINUTE;
+    const windowEndSec =
+      Math.floor((ordered[ordered.length - 1]?.blockTimeUtc ?? 0) / SECONDS_PER_MINUTE) *
+        SECONDS_PER_MINUTE -
+      SECONDS_PER_MINUTE;
+    const sample = ordered.filter(
+      (t) => t.blockTimeUtc >= windowStartSec && t.blockTimeUtc < windowEndSec + SECONDS_PER_MINUTE,
+    );
 
     // Volumes for the notional reconciliation carry the anomaly module's
     // B × 10^((dA+dB)/2) convention; the factor is irrational for odd
@@ -724,25 +775,24 @@ export async function loadMarketData(
         { low: bar.low, high: bar.high },
       ]),
     );
-    const ordered = [...sample].sort((a, b) => a.blockTimeUtc - b.blockTimeUtc);
-    const subStart = Math.floor((ordered[0]?.blockTimeUtc ?? 0) / SECONDS_PER_MINUTE) * SECONDS_PER_MINUTE;
-    const subEnd =
-      Math.floor((ordered[ordered.length - 1]?.blockTimeUtc ?? 0) / SECONDS_PER_MINUTE) *
-      SECONDS_PER_MINUTE;
     const subWindow = bars.filter(
-      (bar) => bar.intervalStartUtc >= subStart && bar.intervalStartUtc <= subEnd,
+      (bar) => bar.intervalStartUtc >= windowStartSec && bar.intervalStartUtc <= windowEndSec,
     );
+    const ohlcvVolumeB = mulDec(sumVolume(bars), matchScale);
+    const sampledWindowVolumeB = mulDec(sumVolume(subWindow), matchScale);
     anomaly = analyzeAnomalySample(
       sample,
       candleByMinute,
       (t) => priceBperA(t, decimalsA, decimalsB, mintA),
-      mulDec(sumVolume(bars), matchScale),
-      mulDec(sumVolume(subWindow), matchScale),
+      ohlcvVolumeB,
+      sampledWindowVolumeB,
     );
-    anomalyCache.set(cacheKey, { anomaly, tradeFindings });
+    anomalyInputs = { sample, candleByMinute, ohlcvVolumeB, sampledWindowVolumeB };
+    anomalyCache.set(cacheKey, { anomaly, tradeFindings, inputs: anomalyInputs });
   } else {
     anomaly = cachedSample.anomaly;
     tradeFindings = cachedSample.tradeFindings;
+    anomalyInputs = cachedSample.inputs;
   }
 
   // USD price surface at the run's provenance instant (§7.1, §6.11).
@@ -804,6 +854,7 @@ export async function loadMarketData(
       low7,
       high7,
       anomaly,
+      anomalyInputs,
       coverageDays: coverage.rows,
       lagSeconds: coverage.lagSeconds,
       orientation: { baseMint: mintA, quoteMint: mintB, decimalsA, decimalsB },

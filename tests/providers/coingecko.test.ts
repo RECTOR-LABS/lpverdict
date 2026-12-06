@@ -220,7 +220,33 @@ describe("CoinGeckoClient network mode (stubbed fetch)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
-  it("projects GET /key into the typed quota shape", async () => {
+  it("projects GET /key into the typed quota shape (live-observed field names, 2026-12-06)", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        plan: "Other",
+        rate_limit_request_per_minute: 500,
+        monthly_call_credit: 500000,
+        current_total_monthly_calls: 5536,
+        current_remaining_monthly_calls: 494464,
+        api_key_rate_limit_request_per_minute: 500,
+        api_key_monthly_call_credit: 500000,
+        api_key_current_total_monthly_calls: 5536,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new CoinGeckoClient({ apiKey: TEST_API_KEY });
+
+    const quota = await client.quota();
+
+    expect(quota).toEqual({
+      plan: "Other",
+      rateLimitPerMinute: 500,
+      monthlyCallCredit: 500000,
+      remainingCalls: 494464,
+    });
+  });
+
+  it("still projects the older /key field shapes as fallbacks", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({
         plan: "analyst",
