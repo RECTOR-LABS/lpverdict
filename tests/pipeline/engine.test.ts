@@ -399,10 +399,10 @@ afterAll(() => {
   rmSync(fixtureRoot, { recursive: true, force: true });
 });
 
-function depsFor(scenario: string): Deps {
+async function depsFor(scenario: string): Promise<Deps> {
   const client = createClient({ url: ":memory:" });
   const store = createStoreForClient(client);
-  void runMigrations(client).then(() => undefined);
+  await runMigrations(client);
   stores.push(store);
   return buildDeps(scenario, { store });
 }
@@ -411,7 +411,7 @@ function depsFor(scenario: string): Deps {
 
 describe("computeVerdict (fixture mode, end to end)", () => {
   it("the demo scenario produces a VerdictReceipt with the discovery trail", async () => {
-    const deps = depsFor("robust-rebalance");
+    const deps = await depsFor("robust-rebalance");
     const response = await computeVerdict({ demo: true }, deps);
     expect(response.class).toBe("receipt");
     if (response.class !== "receipt") return;
@@ -426,7 +426,11 @@ describe("computeVerdict (fixture mode, end to end)", () => {
     expect(receipt.inputs.discovery.selected.poolAddress).toBe(POOL);
     expect(receipt.inputs.discovery.selected.positionMint).toBe(POSITION_MINT);
     expect(receipt.inputs.discovery.walletMode).toBe("third_party_owner_as_fee_payer");
-    // The four arms are recorded, none removed (the owner is funded).
+    // The four arms are recorded, none removed (the owner is funded). The
+    // outcome assertion below pins the honest dominant outcome (WAIT) with
+    // the REBALANCE arm present-as-searched (winner or WAIT-mirror), per
+    // the Task 37 RULING — PLAN AMENDMENT of record (leg 10): no fixture
+    // can reach outcome-REBALANCE under ratified §6.11/§6.12 economics.
     expect(Object.keys(receipt.arms).sort()).toEqual(["EXIT", "REBALANCE", "REDUCE", "WAIT"]);
     expect(receipt.perArmReasons.REBALANCE ?? []).toEqual([]);
     expect(receipt.selectedAction).toBe(receipt.outcome === "UNCERTAIN" ? "WAIT" : receipt.outcome);
@@ -455,7 +459,7 @@ describe("computeVerdict (fixture mode, end to end)", () => {
   });
 
   it("a below-90% returned-coverage scenario is the typed INSUFFICIENT_HISTORY failure", async () => {
-    const deps = depsFor("sparse-history");
+    const deps = await depsFor("sparse-history");
     const response = await computeVerdict({ positionMint: POSITION_MINT }, deps);
     expect(response).toEqual({
       class: "typed_failure",
@@ -469,13 +473,13 @@ describe("computeVerdict (fixture mode, end to end)", () => {
   });
 
   it("import rejections surface as the typed rejection class", async () => {
-    const deps = depsFor("rejected-import");
+    const deps = await depsFor("rejected-import");
     const response = await computeVerdict({ positionMint: POSITION_MINT }, deps);
     expect(response).toEqual({ class: "rejection", reason: "NON_ORCA_POSITION" });
   });
 
   it("recompute from stored snapshot matches stored hashes", async () => {
-    const deps = depsFor("robust-rebalance");
+    const deps = await depsFor("robust-rebalance");
     const response = await computeVerdict({ demo: true }, deps);
     expect(response.class).toBe("receipt");
     if (response.class !== "receipt") return;
@@ -492,9 +496,9 @@ describe("computeVerdict (fixture mode, end to end)", () => {
   });
 
   it("a fresh second run yields a new snapshotId with the same outcome (ADR-9)", async () => {
-    const first = depsFor("robust-rebalance");
+    const first = await depsFor("robust-rebalance");
     const firstResponse = await computeVerdict({ demo: true }, first);
-    const second = depsFor("robust-rebalance");
+    const second = await depsFor("robust-rebalance");
     const secondResponse = await computeVerdict({ demo: true }, second);
     expect(firstResponse.class).toBe("receipt");
     expect(secondResponse.class).toBe("receipt");
@@ -509,7 +513,7 @@ describe("computeVerdict (fixture mode, end to end)", () => {
   });
 
   it("the volumeQ override changes the verdictHash and enters the hash scope", async () => {
-    const deps = depsFor("robust-rebalance");
+    const deps = await depsFor("robust-rebalance");
     const base = await computeVerdict({ demo: true }, deps);
     const overridden = await computeVerdict({ demo: true, overrides: { volumeQ: "0.75" } }, deps);
     expect(base.class).toBe("receipt");

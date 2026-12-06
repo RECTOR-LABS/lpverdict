@@ -27,12 +27,10 @@ import {
   assertIsBlockhash,
   getBase64Decoder,
   getCompiledTransactionMessageEncoder,
-  getMinimumBalanceForRentExemption,
   setTransactionMessageFeePayer,
   type EncodedAccount,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { getPositionSize } from "@orca-so/whirlpools-client";
 import { decodePosition, decodeWhirlpool, getPositionAddress, type Whirlpool } from "@orca-so/whirlpools-client";
 import { isPositionInRange } from "@orca-so/whirlpools-core";
 import { z } from "zod";
@@ -50,7 +48,7 @@ import {
   mulDec,
   priceToSqrtPriceX64,
   sqrtPriceX64ToPrice,
-  tickIndexToPrice,
+  humanTickPriceOf,
   type Dec,
 } from "@/econ/units";
 import { buildPairedCells, type IncomeInputs } from "@/econ/scenarios";
@@ -119,7 +117,13 @@ export interface VerdictRequest {
 /** One recorded provider read, as the manifest groups them. */
 export type SourceRead =
   | { kind: "cg"; endpoint: string; params: Record<string, string>; fetchedAtUtc: string }
-  | { kind: "rpc"; method: string; contextSlot: number; fetchedAtUtc: string }
+  | {
+      kind: "rpc";
+      method: string;
+      /** The read's context slot; `null` when the read's result carries no slot. */
+      contextSlot: number | null;
+      fetchedAtUtc: string;
+    }
   | { kind: "quota"; remaining: string | null; fetchedAtUtc: string };
 
 /** The provider surface the engine consumes from the CoinGecko client. */
@@ -165,14 +169,18 @@ interface Slotted {
   slot: number;
 }
 
-/** The context slot a recorded read reported: the read's own slot when present. */
-function contextSlotOf(result: unknown): number {
+/**
+ * The context slot a recorded read reported: the read's own slot when the
+ * result shape carries one, `null` for slot-less reads — a fabricated `0`
+ * would invent a slot that never existed (never-invent).
+ */
+function contextSlotOf(result: unknown): number | null {
   if (typeof result === "number") return result;
   if (typeof result === "object" && result !== null && "slot" in result) {
     const slot = (result as Slotted).slot;
     if (typeof slot === "number") return slot;
   }
-  return 0;
+  return null;
 }
 
 /**
@@ -339,7 +347,7 @@ export async function computeVerdict(input: VerdictRequest, deps: Deps): Promise
   await cg.quota();
 
   // §2: demo discovery or mint import — both converge on one typed path.
-  const resolved = await resolveCandidate(input, cg, rpc);
+  const resolved = await resolveCandidate(input, cg, rpc, deps.nowUtc);
   if (!resolved.ok) return resolved.response;
   const candidate = resolved.candidate;
 
@@ -453,12 +461,17 @@ type CandidateResponse = { ok: true; candidate: ResolvedCandidate } | { ok: fals
  * owner and presumed fee payer (DR-1/ADR-7) — comes from the mint's
  * token-large-accounts read: a position NFT has exactly one holder.
  */
-async function resolveCandidate(input: VerdictRequest, cg: RecordingCg, rpc: RpcClient): Promise<CandidateResponse> {
+async function resolveCandidate(
+  input: VerdictRequest,
+  cg: RecordingCg,
+  rpc: RpcClient,
+  nowUtc: () => string,
+): Promise<CandidateResponse> {
   const walletMode = loadWalletModeConfig();
   let selection: Extract<CandidateSelection, { ok: true }> | null = null;
   let mint: string;
   if (input.demo === true) {
-    const walked = await deterministicCandidate(discoveryDeps(cg, rpc));
+    const walked = await deterministicCandidate(discoveryDeps(cg, rpc, nowUtc));
     if (!walked.ok) {
       return { ok: false, response: { class: "typed_failure", failure: failureOf(walked.failure) } };
     }
@@ -502,7 +515,7 @@ async function resolveCandidate(input: VerdictRequest, cg: RecordingCg, rpc: Rpc
 }
 
 /** The §2 production read adapters over the CoinGecko + RPC clients. */
-function discoveryDeps(cg: RecordingCg, rpc: RpcClient): DiscoveryDeps {
+function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => string): DiscoveryDeps {
   return {
     candidatePools: async (): Promise<PoolRanking[]> => {
       const entries: { poolAddress: string; h24: number }[] = [];
@@ -529,7 +542,7 @@ function discoveryDeps(cg: RecordingCg, rpc: RpcClient): DiscoveryDeps {
         const decoded = decodeWhirlpool(sdkAccount(entry.poolAddress, account)).data;
         rankings.push({
           poolAddress: entry.poolAddress,
-          volume7dB: await sevenDayVolumeOf(cg, entry.poolAddress),
+          volume7dB: await sevenDayVolumeOf(cg, entry.poolAddress, nowUtc),
           feeTierIndex: decoded.feeTierIndexSeed[0] | (decoded.feeTierIndexSeed[1] << 8),
           tickSpacing: decoded.tickSpacing,
           cgTracked: true,
@@ -656,9 +669,14 @@ function poolEntriesOf(page: CgPoolListPage): { poolAddress: string; h24: number
   return entries;
 }
 
-/** Seven completed UTC days' volume from a daily-candle page (§2.1 ranking input). */
-async function sevenDayVolumeOf(cg: RecordingCg, poolAddress: string): Promise<Dec> {
-  const nowSec = Math.floor(Date.now() / 1000);
+/**
+ * Seven completed UTC days' volume from a daily-candle page (§2.1 ranking
+ * input). The window anchors to the run clock (`deps.nowUtc`), never the
+ * wall clock, so fixture discovery ordering is deterministic regardless of
+ * the wall date the run executes on.
+ */
+async function sevenDayVolumeOf(cg: RecordingCg, poolAddress: string, nowUtc: () => string): Promise<Dec> {
+  const nowSec = Math.floor(Date.parse(nowUtc()) / 1000);
   const boundary = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
   const page = await cg.get<CgOhlcvDayPage>(`onchain/networks/solana/pools/${poolAddress}/ohlcv/day`, {
     aggregate: "1",
@@ -1109,15 +1127,6 @@ function activeShareOf(liquidityL: string, pool: VerdictReceipt["inputs"]["pool"
   return divDec(liquidityL, pool.liquidityPool);
 }
 
-function humanTickPriceOf(tick: number, decimalsA: number, decimalsB: number): Dec {
-  return mulDec(tickIndexToPrice(tick), pow10Of(decimalsA - decimalsB));
-}
-
-function pow10Of(k: number): Dec {
-  if (!Number.isInteger(k)) throw new RangeError(`exponent must be an integer, got ${k}`);
-  return k >= 0 ? `1${"0".repeat(k)}` : `0.${"0".repeat(-k - 1)}1`;
-}
-
 /** Decode-only carrier for the SDK decoders — no lamports/space are fetched or surfaced. */
 function sdkAccount(accountAddress: string, account: { data: Uint8Array; owner: string }): EncodedAccount {
   return {
@@ -1129,6 +1138,3 @@ function sdkAccount(accountAddress: string, account: { data: Uint8Array; owner: 
     space: BigInt(account.data.length),
   };
 }
-
-/** Rent-exempt lamports for one Whirlpool position account (§3.5 rent component). */
-export const POSITION_RENT_LAMPORTS: bigint = getMinimumBalanceForRentExemption(BigInt(getPositionSize()));

@@ -251,7 +251,8 @@ export const SourceManifestSchema = z.object({
   rpcReads: z.array(
     z.object({
       method: z.string(),
-      contextSlot: z.number().int(),
+      // Nullable: slot-less reads record null — a recorded 0 would fabricate a slot.
+      contextSlot: z.number().int().nullable(),
       fetchedAtUtc: z.string(),
     }),
   ),

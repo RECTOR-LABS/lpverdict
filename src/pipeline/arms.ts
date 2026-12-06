@@ -56,7 +56,7 @@ import {
   sqrtDec,
   priceToSqrtPriceX64,
   sqrtPriceX64ToPrice,
-  tickIndexToPrice,
+  humanTickPriceOf,
   type Dec,
 } from "@/econ/units";
 import { lpFeeFraction } from "@/econ/fees";
@@ -150,8 +150,8 @@ export function buildArmEconomics(
   const lowerTick = position.lowerTick;
   const upperTick = position.upperTick;
   const bounds = {
-    lower: humanTickPrice(lowerTick, decimalsA, decimalsB),
-    upper: humanTickPrice(upperTick, decimalsA, decimalsB),
+    lower: humanTickPriceOf(lowerTick, decimalsA, decimalsB),
+    upper: humanTickPriceOf(upperTick, decimalsA, decimalsB),
   };
   const P0 = sqrtPriceX64ToPrice(sqrtPrice, decimalsA, decimalsB);
   const inRange = isPositionInRange(sqrtPrice, lowerTick, upperTick);
@@ -254,8 +254,8 @@ export function buildArmEconomics(
   let rebalanceArm: ArmEconomics;
   if (search.feasible) {
     const candidateBounds = {
-      lower: humanTickPrice(search.lowerTick, decimalsA, decimalsB),
-      upper: humanTickPrice(search.upperTick, decimalsA, decimalsB),
+      lower: humanTickPriceOf(search.lowerTick, decimalsA, decimalsB),
+      upper: humanTickPriceOf(search.upperTick, decimalsA, decimalsB),
     };
       rebalanceArm = {
       action: "REBALANCE",
@@ -533,8 +533,8 @@ function lpPrincipalValueB(snapshot: NormalizedSnapshot): Dec {
   return positionAmounts(
     BigInt(snapshot.position.liquidityL),
     BigInt(snapshot.pool.sqrtPriceX64),
-    priceToSqrtPriceX64(humanTickPrice(snapshot.position.lowerTick, decimalsA, decimalsB), decimalsA, decimalsB),
-    priceToSqrtPriceX64(humanTickPrice(snapshot.position.upperTick, decimalsA, decimalsB), decimalsA, decimalsB),
+    priceToSqrtPriceX64(humanTickPriceOf(snapshot.position.lowerTick, decimalsA, decimalsB), decimalsA, decimalsB),
+    priceToSqrtPriceX64(humanTickPriceOf(snapshot.position.upperTick, decimalsA, decimalsB), decimalsA, decimalsB),
     decimalsA,
     decimalsB,
   ).vLpB;
@@ -544,20 +544,8 @@ function lpFeeFractionOf(snapshot: NormalizedSnapshot): Dec {
   return lpFeeFraction(snapshot.pool.feeRateHundredthsBp, snapshot.pool.protocolFeeRateBp);
 }
 
-/** `10^k` as a canonical `Dec` (negative k shifts under the decimal point). */
-function pow10Dec(k: number): Dec {
-  if (!Number.isInteger(k)) throw new RangeError(`exponent must be an integer, got ${k}`);
-  return k >= 0 ? `1${"0".repeat(k)}` : `0.${"0".repeat(-k - 1)}1`;
-}
 
 /**
- * A tick's price in HUMAN B per A: the raw ratio `1.0001^tick` scaled by
- * `10^(dA−dB)` (the same conversion `sqrtPriceX64ToPrice` applies, so the
- * bounds share one space with the market bars and every scenario price).
- */
-function humanTickPrice(tick: number, decimalsA: number, decimalsB: number): Dec {
-  return mulDec(tickIndexToPrice(tick), pow10Dec(decimalsA - decimalsB));
-}
 
 /**
  * The position's human-unit liquidity at the kernel's fixed-point scale,

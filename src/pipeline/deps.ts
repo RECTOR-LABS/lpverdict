@@ -69,9 +69,10 @@ const FIXTURE_CLOCK_STEP_MS = 1_000;
 
 /**
  * The run clock of a fixture run: the scenario pins its base instant, and
- * successive `buildDeps` calls advance one hour so every fresh run carries
- * a fresh `dataAsOfUtc` without moving any fixture stem unpredictably
- * (one hour never crosses the UTC-day boundaries the CoinGecko stems use).
+ * successive `buildDeps` calls advance one second so every fresh run
+ * carries a fresh `dataAsOfUtc` without moving any fixture stem
+ * unpredictably (one second stays inside the freshness window the
+ * scenario's bars pin and never crosses a UTC-day boundary).
  */
 export function fixtureRunClock(baseUtc: string): () => string {
   const ordinal = fixtureRunOrdinal++;

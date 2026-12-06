@@ -253,3 +253,14 @@ export function tickIndexToPrice(tick: number): Dec {
   }
   return render(divHalfUp(powTick(tick), BigInt(10) ** BigInt(TICK_SCALE - DEC_SCALE)));
 }
+
+/** `10^k` as a canonical `Dec` (negative k shifts under the decimal point). */
+export function pow10Of(k: number): Dec {
+  if (!Number.isInteger(k)) throw new RangeError(`exponent must be an integer, got ${k}`);
+  return k >= 0 ? `1${"0".repeat(k)}` : `0.${"0".repeat(-k - 1)}1`;
+}
+
+/** A tick's raw-ratio price (`1.0001^tick`) converted to human B per A. */
+export function humanTickPriceOf(tick: number, decimalsA: number, decimalsB: number): Dec {
+  return mulDec(tickIndexToPrice(tick), pow10Of(decimalsA - decimalsB));
+}
