@@ -1,0 +1,16 @@
+{
+  "simulations": [
+    {
+      "logs": [
+        "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc invoke [1]",
+        "Program log: Instruction: DecreaseLiquidity",
+        "Program log: Instruction: CollectFees",
+        "Program log: Instruction: CollectReward",
+        "Program log: Instruction: ClosePosition",
+        "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc success",
+        "Program log: FEE_LAMPORTS 5000"
+      ],
+      "unitsConsumed": 149000
+    }
+  ]
+}

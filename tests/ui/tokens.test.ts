@@ -31,7 +31,10 @@ describe("token spine", () => {
     expect(css).toContain("--terminal-muted: oklch(0.205 0 0)");
     expect(css).toContain("--terminal-accent: oklch(0.205 0 0)");
     expect(css).toContain("--terminal-muted-foreground: oklch(0.708 0 0)");
-    expect(css).toContain("--terminal-destructive: oklch(0.55 0.19 25)");
+    // Raised from oklch(0.55 …) by the Task 57 sweep: 0.55 on the dark card
+    // measured 3.71:1 (axe color-contrast) — the WCAG AA both-modes floor
+    // (SPEC-FE §1/§7) needs ≥ 4.5:1, so the hue keeps its role at 0.62.
+    expect(css).toContain("--terminal-destructive: oklch(0.62 0.19 25)");
     expect(css).toContain("--terminal-border: oklch(1 0 0 / 10%)");
     expect(css).toContain("--terminal-input: oklch(1 0 0 / 10%)");
     expect(css).toContain("--terminal-ring: oklch(0.556 0 0)");

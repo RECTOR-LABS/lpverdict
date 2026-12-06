@@ -58,7 +58,7 @@
   --terminal-muted-foreground: oklch(0.708 0 0);
   --terminal-accent: oklch(0.205 0 0);
   --terminal-accent-foreground: oklch(0.985 0 0);
-  --terminal-destructive: oklch(0.55 0.19 25);
+  --terminal-destructive: oklch(0.62 0.19 25);
   --terminal-border: oklch(1 0 0 / 10%);
   --terminal-input: oklch(1 0 0 / 10%);
   --terminal-ring: oklch(0.556 0 0);
