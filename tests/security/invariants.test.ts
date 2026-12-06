@@ -31,6 +31,9 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import * as landingPageModule from "@/app/page";
+import * as legendPageModule from "@/app/legend/page";
+import * as notFoundPageModule from "@/app/not-found";
 import { depsForRequest, HttpError } from "@/app/api/_handler";
 import { buildDeps, InvalidScenarioError } from "@/pipeline/deps";
 import {
@@ -493,5 +496,36 @@ describe("client bundle hygiene", () => {
       .map((entry) => path.join(entry.parentPath, entry.name));
     expect(files.length).toBeGreaterThan(0);
     expect(secretPatternOffenders(files)).toEqual([]);
+  });
+
+  it("the CSP-covered pages render per request: force-dynamic on /, /legend, /_not-found", () => {
+    // A per-request nonce cannot exist in build-time HTML, so a prerendered
+    // page's bootstrap scripts are unnonced and `strict-dynamic` leaves it
+    // unhydrated (Task 56 review Critical 1, controller ruling: force-dynamic
+    // on all three). Pinning the module exports catches the class: any new
+    // prerenderable page route joins this list.
+    const pages: ReadonlyArray<[file: string, dynamic: unknown]> = [
+      ["src/app/page.tsx", landingPageModule.dynamic],
+      ["src/app/legend/page.tsx", legendPageModule.dynamic],
+      ["src/app/not-found.tsx", notFoundPageModule.dynamic],
+    ];
+    for (const [file, dynamic] of pages) {
+      expect(dynamic, file).toBe("force-dynamic");
+    }
+  });
+
+  it("the walker terminates on a // prologue line without trailing newline", () => {
+    const baitRoot = mkdtempSync(path.join(tmpdir(), "lpverdict-render-only-eol-"));
+    try {
+      mkdirSync(path.join(baitRoot, "src"), { recursive: true });
+      // A prologue ending in a line comment with no trailing newline has no
+      // "\n" to skip to — the parser used to spin forever on it.
+      writeFileSync(path.join(baitRoot, "src", "comment-only.tsx"), "// trailing comment, no newline", "utf8");
+      const run = runRenderOnly([baitRoot]);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain("0 client entries");
+    } finally {
+      rmSync(baitRoot, { recursive: true, force: true });
+    }
   });
 });

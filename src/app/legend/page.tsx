@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Plain-language legend — LPVerdict" };
 
+// Same rationale as the landing page: prerendered HTML carries no per-request
+// nonce, so under the §10 strict-dynamic script policy a static legend never
+// hydrates. Rendering per request keeps it on the nonce-stamped path.
+export const dynamic = "force-dynamic";
+
 /**
  * The plain-language legend (SPEC-UIUX §5): all ten rows, verbatim, one click
  * from the landing input and from every verdict surface.

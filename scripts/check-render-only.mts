@@ -45,7 +45,9 @@ function hasClientDirective(text: string): boolean {
   for (;;) {
     rest = rest.replace(/^[ \t\r\n]+/, "");
     if (rest.startsWith("//")) {
-      rest = rest.slice(rest.indexOf("\n") + 1);
+      const nl = rest.indexOf("\n");
+      if (nl === -1) return false;
+      rest = rest.slice(nl + 1);
       continue;
     }
     if (rest.startsWith("/*")) {

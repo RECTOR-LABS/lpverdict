@@ -1,6 +1,13 @@
 import { MintInput } from "@/components/landing/mint-input";
 import { RejectionLegendLink } from "@/components/landing/rejection-legend-link";
 
+// Build-time prerendered HTML cannot embed a per-request nonce, so under the
+// §10 `script-src 'nonce-…' 'strict-dynamic'` policy a static landing never
+// hydrates and the mint entry — the product's primary input path — is dead.
+// Rendering per request keeps this page on the nonce-stamped path (Task 56
+// review ruling; the vitest hygiene suite pins this export).
+export const dynamic = "force-dynamic";
+
 /**
  * The landing screen (SPEC-UIUX §4 screen 1): one-line product statement, the
  * not-a-planner line, the mint input, the deterministic demo candidate, and
