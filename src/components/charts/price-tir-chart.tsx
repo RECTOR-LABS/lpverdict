@@ -124,10 +124,17 @@ export function PriceTirChart({
 
   return (
     <figure data-slot="price-tir-chart" aria-label="Price and TIR chart" className="flex flex-col gap-2">
-      <ChartContainer config={chartConfig} className="aspect-auto">
+      <ChartContainer config={chartConfig} className="relative aspect-[25/6]">
+        {/*
+          Recharts' ResponsiveContainer wraps children in a deliberately
+          0x0 overflow-visible div (its auto-sizer trick), so percentage
+          sizing of the svg itself would resolve against zero. The svg is
+          taken out of that chain: the container box carries the viewBox's
+          exact 1000:240 aspect ratio and the svg fills it absolutely.
+        */}
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className="h-auto w-full"
+          className="absolute inset-0"
           aria-hidden="true"
         >
           <rect
