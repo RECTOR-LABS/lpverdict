@@ -82,6 +82,16 @@ export interface TokenAmount {
   amount: bigint;
 }
 
+/** One position's §2.2 selection facts, sliced off the Whirlpools position layout. */
+export interface WhirlpoolPositionSummary {
+  positionAccount: string;
+  whirlpool: string;
+  positionMint: string;
+  liquidity: bigint;
+  tickLowerIndex: number;
+  tickUpperIndex: number;
+}
+
 export interface SimulationResult {
   logs: string[];
   unitsConsumed: number;
@@ -124,12 +134,28 @@ export interface RpcClientOptions {
   retryDelayMs?: number;
   /** Fixture root; defaults to `LPVERDICT_FIXTURE_DIR` (empty string = unset). */
   fixtureDir?: string;
+  /** Test seam: transport-retry backoff (http 408/429/5xx), one entry per retry. */
+  transportRetryBackoffMs?: number[];
 }
 
 const CHUNK_SIZE = 100;
 const DEFAULT_RETRY_DELAY_MS = 2000;
+/** Bounded transport retry (http 408/429/5xx and network failures only): two
+ * retries at 2s/8s, Retry-After honored when present. */
+const TRANSPORT_MAX_RETRIES = 2;
+const TRANSPORT_RETRY_BACKOFF_MS = [2_000, 8_000] as const;
 /** SPL Token / Token-2022 account layout: mint[32] owner[32] amount u64 LE. */
 const TOKEN_AMOUNT_OFFSET = 64;
+
+/** Retry-After header → delay in ms (integer seconds or HTTP date); null if absent/unusable. */
+function retryAfterMs(header: string | null): number | null {
+  if (header === null || header === "") return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const dateMs = Date.parse(header);
+  if (Number.isFinite(dateMs)) return Math.max(0, dateMs - Date.now());
+  return null;
+}
 
 /* ─────────────── outside-controlled value coercion ─────────────── */
 
@@ -470,6 +496,7 @@ export class RpcClient {
   private readonly fetchImpl: typeof fetch;
   private readonly policy: Policy;
   private readonly retryDelayMs: number;
+  private readonly transportRetryBackoffMs: number[];
   private readonly fixtureDir: string;
   private fixtureState: FixtureState | null = null;
   private rpcId = 0;
@@ -485,6 +512,7 @@ export class RpcClient {
     this.fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
     this.fixtureDir = options.fixtureDir ?? envValue("LPVERDICT_FIXTURE_DIR");
     this.retryDelayMs = options.retryDelayMs ?? (this.fixtureDir === "" ? DEFAULT_RETRY_DELAY_MS : 0);
+    this.transportRetryBackoffMs = options.transportRetryBackoffMs ?? [...TRANSPORT_RETRY_BACKOFF_MS];
     if (this.fixtureDir === "") {
       const origin = originOf(endpoint);
       const allowed = new Set(allowlistOrigins.map(originOf).filter((o) => o !== null));
@@ -627,29 +655,102 @@ export class RpcClient {
    * Whirlpool position mints for one pool: `getProgramAccounts` on the pinned
    * Whirlpools program with a memcmp filter on the whirlpool field (offset 8
    * of the position layout) and a 32-byte data slice over the position mint
-   * (offset 40).
+   * (offset 40). The result IS the account array — no `value` envelope.
    */
   async getPositionMintsByWhirlpool(whirlpool: string): Promise<string[]> {
     if (this.inFixtureMode()) return this.fixture().getPositionMintsByWhirlpool(whirlpool);
-    const value = arrayValueOf(
-      await this.call<unknown>("getProgramAccounts", [
-        PINNED_WHIRLPOOL_PROGRAM_ID,
-        {
-          commitment: "finalized",
-          encoding: "base64",
-          filters: [{ memcmp: { offset: 8, bytes: whirlpool } }],
-          dataSlice: { offset: 40, length: 32 },
-        },
-      ]),
-      "getProgramAccounts",
-    );
-    return value.map((entry, i) => {
+    const accounts = await this.call<unknown>("getProgramAccounts", [
+      PINNED_WHIRLPOOL_PROGRAM_ID,
+      {
+        commitment: "finalized",
+        encoding: "base64",
+        filters: [{ memcmp: { offset: 8, bytes: whirlpool } }],
+        dataSlice: { offset: 40, length: 32 },
+      },
+    ]);
+    if (!Array.isArray(accounts)) {
+      throw new Error("getProgramAccounts: expected an array of accounts");
+    }
+    return accounts.map((entry, i) => {
       const raw = rawAccountValue(prop(entry, "account"), `getProgramAccounts[${i}]`);
       const bytes = getBase64Encoder().encode(raw.dataBase64);
       if (bytes.length !== 32) {
         throw new Error(`getProgramAccounts[${i}]: mint slice is ${bytes.length} bytes, expected 32`);
       }
       return getBase58Decoder().decode(bytes);
+    });
+  }
+
+  /**
+   * Every position of one whirlpool with the §2.2 selection facts, in ONE
+   * memcmp-filtered `getProgramAccounts` read: whirlpool filter at offset 8,
+   * data slice 8..96 = whirlpool[32] mint[32] liquidity u128 tickLower i32
+   * tickUpper i32. Pool-scale discovery screens every position of a pool
+   * (the §2.2 largest-liquidity selection), and top pools hold tens of
+   * thousands — per-position account reads would be five figures of RPC
+   * calls, so the facts arrive in one provider-side filtered read.
+   * Not available in fixture mode: no fixture section carries pool-scale
+   * position facts (live gates and the engine wire this path).
+   */
+  async getWhirlpoolPositionSummaries(whirlpool: string): Promise<WhirlpoolPositionSummary[]> {
+    if (this.inFixtureMode()) {
+      throw new Error("getWhirlpoolPositionSummaries requires live RPC (no fixture section)");
+    }
+    const accounts = await this.call<unknown>("getProgramAccounts", [
+      PINNED_WHIRLPOOL_PROGRAM_ID,
+      {
+        commitment: "finalized",
+        encoding: "base64",
+        filters: [{ memcmp: { offset: 8, bytes: whirlpool } }],
+        dataSlice: { offset: 8, length: 88 },
+      },
+    ]);
+    if (!Array.isArray(accounts)) {
+      throw new Error("getProgramAccounts: expected an array of accounts");
+    }
+    return accounts.map((entry, i) => {
+      const raw = rawAccountValue(prop(entry, "account"), `getProgramAccounts[${i}]`);
+      const bytes = getBase64Encoder().encode(raw.dataBase64);
+      if (bytes.length !== 88) {
+        throw new Error(`getProgramAccounts[${i}]: position slice is ${bytes.length} bytes, expected 88`);
+      }
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      return {
+        positionAccount: asString(prop(entry, "pubkey"), `getProgramAccounts[${i}].pubkey`),
+        whirlpool: getBase58Decoder().decode(bytes.slice(0, 32)),
+        positionMint: getBase58Decoder().decode(bytes.slice(32, 64)),
+        liquidity: view.getBigUint64(72, true) * (BigInt(1) << BigInt(64)) + view.getBigUint64(64, true),
+        tickLowerIndex: view.getInt32(80, true),
+        tickUpperIndex: view.getInt32(84, true),
+      };
+    });
+  }
+
+  /**
+   * Mints of the SPL/Token-2022 token accounts an address owns under one
+   * token program (owner-keyed `getTokenAccountsByOwner` with a programId
+   * filter). Discovery uses it to learn which position NFTs a pool vault
+   * holds without per-position lookups. Not available in fixture mode.
+   */
+  async getTokenAccountMintsByOwner(owner: string, tokenProgramId: string): Promise<string[]> {
+    if (this.inFixtureMode()) {
+      throw new Error("getTokenAccountMintsByOwner requires live RPC (no fixture section)");
+    }
+    const value = arrayValueOf(
+      await this.call<unknown>("getTokenAccountsByOwner", [
+        owner,
+        { programId: tokenProgramId },
+        { commitment: "finalized", encoding: "base64" },
+      ]),
+      "getTokenAccountsByOwner",
+    );
+    return value.map((entry, i) => {
+      const raw = rawAccountValue(prop(entry, "account"), `getTokenAccountsByOwner[${i}]`);
+      const bytes = getBase64Encoder().encode(raw.dataBase64);
+      if (bytes.length < 32) {
+        throw new Error(`getTokenAccountsByOwner[${i}]: account data too short for a mint field`);
+      }
+      return getBase58Decoder().decode(bytes.slice(0, 32));
     });
   }
 
@@ -698,26 +799,51 @@ export class RpcClient {
 
   private async call<T>(method: string, params: unknown): Promise<T> {
     const id = ++this.rpcId;
-    const response = await this.fetchImpl(this.endpoint, {
+    const init: RequestInit = {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-    });
-    if (!response.ok) {
-      throw new RpcRequestError(method, -1, `http ${response.status}`);
+    };
+    // Bounded transport retry for transient states only — http 408/429/5xx
+    // (Retry-After honored) and network failures, same doctrine as the
+    // CoinGecko client. 400/401/403 are permanent and surface immediately;
+    // a rate-limited provider must not fail a snapshot or gate run.
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try {
+        response = await this.fetchImpl(this.endpoint, init);
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        if (attempt >= TRANSPORT_MAX_RETRIES) {
+          throw new RpcRequestError(method, -1, `network failure: ${message}`);
+        }
+        await delay(this.transportRetryBackoffMs[attempt] as number);
+        continue;
+      }
+      if (!response.ok) {
+        const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+        if (!retryable || attempt >= TRANSPORT_MAX_RETRIES) {
+          throw new RpcRequestError(method, -1, `http ${response.status}`);
+        }
+        await delay(
+          retryAfterMs(response.headers.get("retry-after")) ??
+            (this.transportRetryBackoffMs[attempt] as number),
+        );
+        continue;
+      }
+      let body: JsonRpcBody;
+      try {
+        body = await response.json();
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        throw new RpcRequestError(method, -1, `unparseable response: ${message}`);
+      }
+      if (body.error !== null && body.error !== undefined) {
+        const code = typeof body.error.code === "number" ? body.error.code : -1;
+        const message = typeof body.error.message === "string" ? body.error.message : "unknown error";
+        throw new RpcRequestError(method, code, message);
+      }
+      return body.result as T;
     }
-    let body: JsonRpcBody;
-    try {
-      body = await response.json();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      throw new RpcRequestError(method, -1, `unparseable response: ${message}`);
-    }
-    if (body.error !== null && body.error !== undefined) {
-      const code = typeof body.error.code === "number" ? body.error.code : -1;
-      const message = typeof body.error.message === "string" ? body.error.message : "unknown error";
-      throw new RpcRequestError(method, code, message);
-    }
-    return body.result as T;
   }
 }
