@@ -151,6 +151,9 @@ export const CurrentEconomicsSchema = z.object({
   principalValueB: z.string(),
   totalValueB: z.string(),
   activeShare: z.string(),
+  // §6.10 unit basis: PERCENT-form strings ("62.4251" = 62.4251%); the
+  // engine ×100s the fraction share at the export boundary. UNKNOWN stays
+  // the receipt's own absence marker.
   exposureAPct: z.union([z.string(), z.literal("UNKNOWN")]),
   exposureBPct: z.union([z.string(), z.literal("UNKNOWN")]),
   inventory: z.object({ closeQuoteA: z.string(), closeQuoteB: z.string() }),
