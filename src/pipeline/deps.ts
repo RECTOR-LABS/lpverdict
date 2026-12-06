@@ -1,0 +1,151 @@
+/**
+ * Pipeline dependency assembly (Task 37): the one construction seam the
+ * route handlers and tests share.
+ *
+ * Fixture mode (`LPVERDICT_FIXTURE_DIR` set and non-empty) makes every
+ * provider offline: the `scenario` query parameter — honored ONLY in
+ * fixture mode — selects `<fixture-root>/scenarios/<name>/` as the
+ * providers' fixture directory, where each scenario is a self-contained
+ * offline copy of the world (an `rpc/*.json` manifest plus CoinGecko
+ * response files). Without fixture mode the parameter is ignored and the
+ * providers go live through their env contract (`SOLANA_RPC_URL` +
+ * `SOLANA_RPC_ALLOWLIST`, `COINGECKO_API_KEY`, Turso env), with the
+ * allowlist enforced inside the RPC client before any call.
+ *
+ * The fixture-mode clock is the scenario's pinned instant advanced by one
+ * second per `buildDeps` call in this process, so a fresh run is honestly a
+ * fresh snapshot (ADR-9: a new `dataAsOfUtc` ⇒ a new snapshot id) while
+ * every fixture stem stays deterministic and every run stays inside the
+ * freshness window its scenario's bars pin. Tests pin `nowUtc` directly
+ * when they need tighter control.
+ */
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { CoinGeckoClient } from "@/providers/coingecko";
+import { RpcClient } from "@/providers/rpc";
+import { createStore, type SnapshotStore } from "@/storage/store";
+
+/**
+ * A malformed fixture `scenario` query parameter (untrusted input). Typed
+ * so the route layer maps it to a 400 by `instanceof` — never by matching
+ * the message string.
+ */
+export class InvalidScenarioError extends Error {
+  constructor(readonly scenario: string) {
+    super(`invalid fixture scenario name: ${scenario}`);
+    this.name = "InvalidScenarioError";
+  }
+}
+
+export interface Deps {
+  cg: CoinGeckoClient;
+  rpc: RpcClient;
+  store: SnapshotStore;
+  /** The selected fixture scenario; null in live mode. */
+  fixtureScenario: string | null;
+  /** The run clock (ISO-8601 UTC) stamped into snapshots and receipts. */
+  nowUtc(): string;
+}
+
+export interface DepsOverrides {
+  /** Test seam: an already-open store (e.g. `:memory:` with migrations applied). */
+  store?: SnapshotStore;
+  /** Test seam: a pinned clock; wins over the fixture-mode run clock. */
+  nowUtc?: () => string;
+  /** Test seam: the fixture root; wins over `LPVERDICT_FIXTURE_DIR`. */
+  fixtureRoot?: string;
+}
+
+/** Fixture mode is exactly the env contract: set and non-empty (Task 2's rule). */
+function fixtureRootOf(overrides?: DepsOverrides): string | null {
+  if (overrides?.fixtureRoot !== undefined) {
+    return overrides.fixtureRoot === "" ? null : overrides.fixtureRoot;
+  }
+  const value = process.env.LPVERDICT_FIXTURE_DIR;
+  return value !== undefined && value !== "" ? value : null;
+}
+
+/** A scenario name is a directory segment, nothing else (untrusted query input). */
+function sanitizeScenarioName(scenarioParam: string | null | undefined): string | null {
+  if (scenarioParam === undefined || scenarioParam === null || scenarioParam === "") return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(scenarioParam) || scenarioParam.includes("..")) {
+    throw new InvalidScenarioError(scenarioParam);
+  }
+  return scenarioParam;
+}
+
+let fixtureRunOrdinal = 0;
+const FIXTURE_CLOCK_STEP_MS = 1_000;
+
+/**
+ * The run clock of a fixture run: the scenario pins its base instant, and
+ * successive `buildDeps` calls advance one second so every fresh run
+ * carries a fresh `dataAsOfUtc` without moving any fixture stem
+ * unpredictably (one second stays inside the freshness window the
+ * scenario's bars pin and never crosses a UTC-day boundary).
+ */
+export function fixtureRunClock(baseUtc: string): () => string {
+  const ordinal = fixtureRunOrdinal++;
+  return () => new Date(Date.parse(baseUtc) + ordinal * FIXTURE_CLOCK_STEP_MS).toISOString();
+}
+
+/**
+ * Builds the pipeline's providers and store. Throws `InvalidScenarioError`
+ * (route-mapped to 400) on a malformed scenario name; provider construction
+ * failures (missing env, non-allowlisted RPC URL) throw per their own
+ * contracts.
+ */
+export function buildDeps(scenarioParam?: string | null, overrides: DepsOverrides = {}): Deps {
+  const fixtureRoot = fixtureRootOf(overrides);
+  if (fixtureRoot !== null) {
+    // Fixture mode: zero network calls; the scenario directory is the world.
+    const scenario = sanitizeScenarioName(scenarioParam);
+    const fixtureDir = scenario === null ? fixtureRoot : path.join(fixtureRoot, "scenarios", scenario);
+    const cg = new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir });
+    const rpc = RpcClient.fromEnv({ fixtureDir });
+    const nowUtc = overrides.nowUtc ?? fixtureRunClock(readScenarioClock(fixtureDir));
+    return {
+      cg,
+      rpc,
+      store: overrides.store ?? createStore(),
+      fixtureScenario: scenario,
+      nowUtc,
+    };
+  }
+
+  // Live mode: the scenario parameter is ignored, never leaked.
+  void scenarioParam;
+  return {
+    cg: new CoinGeckoClient({ apiKey: requiredEnv("COINGECKO_API_KEY") }),
+    rpc: RpcClient.fromEnv(),
+    store: overrides.store ?? createStore(),
+    fixtureScenario: null,
+    nowUtc: overrides.nowUtc ?? (() => new Date().toISOString()),
+  };
+}
+
+/** Each scenario pins its own base instant; a missing pin is an authoring defect. */
+function readScenarioClock(fixtureDir: string): string {
+  const clockFile = path.join(fixtureDir, "now-utc.json");
+  let parsed: { nowUtc?: unknown };
+  try {
+    parsed = JSON.parse(readFileSync(clockFile, "utf8")) as { nowUtc?: unknown };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`fixture scenario clock unreadable at ${clockFile} (${message})`);
+  }
+  if (typeof parsed.nowUtc !== "string" || Number.isNaN(Date.parse(parsed.nowUtc))) {
+    throw new Error(`fixture scenario clock at ${clockFile} does not carry an ISO nowUtc`);
+  }
+  return parsed.nowUtc;
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === "") {
+    throw new Error(`missing required env ${name}`);
+  }
+  return value;
+}

@@ -35,9 +35,12 @@ import {
   cmpDec,
   mulDec,
   priceToTickIndex,
-  tickIndexToPrice,
+  humanTickPriceOf,
+  pow10Of,
   type Dec,
 } from "@/econ/units";
+
+
 
 /** A rebalance candidate quote: the deployed position plus what stayed home. */
 export interface RangeQuote {
@@ -196,12 +199,17 @@ export function searchRebalance(input: RebalanceSearchInput): RebalanceSearchRes
   const residualCapValue = mulDec(residualCap, input.principalValueB);
   const halfWidth = (input.currentUpperTick - input.currentLowerTick) / 2;
   const priceAtP0 = input.P0;
+  // Tick indexes live in the raw price-ratio space (`1.0001^tick`), while
+  // `P0` is the human B-per-A price the whole pipeline economics use; the
+  // two coincide only when the token decimals are equal. Convert once so
+  // the center grid lands on the same ticks every decimals pair produces.
+  const p0InTickSpace = mulDec(input.P0, pow10Of(input.decimalsB - input.decimalsA));
 
   let best: RebalanceCandidate | null = null;
   let bestAttempt: RebalanceBestAttempt | null = null;
 
   for (const j of policy.centerGridJ) {
-    const centerPrice = mulDec(input.P0, addDec("1", mulDec(gridStep, String(j))));
+    const centerPrice = mulDec(p0InTickSpace, addDec("1", mulDec(gridStep, String(j))));
     const centerTick = priceToTickIndex(centerPrice);
     const lowerTick = Math.floor((centerTick - halfWidth) / input.tickSpacing) * input.tickSpacing;
     const upperTick = Math.ceil((centerTick + halfWidth) / input.tickSpacing) * input.tickSpacing;
@@ -237,8 +245,8 @@ export function searchRebalance(input: RebalanceSearchInput): RebalanceSearchRes
     if (!withinLiquidityCap || !withinResidualCap) continue;
 
     const inRange =
-      cmpDec(priceAtP0, tickIndexToPrice(lowerTick)) >= 0 &&
-      cmpDec(priceAtP0, tickIndexToPrice(upperTick)) <= 0;
+      cmpDec(priceAtP0, humanTickPriceOf(lowerTick, input.decimalsA, input.decimalsB)) >= 0 &&
+      cmpDec(priceAtP0, humanTickPriceOf(upperTick, input.decimalsA, input.decimalsB)) <= 0;
     const candidate: RebalanceCandidate = {
       j,
       lowerTick,

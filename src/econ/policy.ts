@@ -9,7 +9,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { configFilePath } from "@/econ/config-paths";
 import { z } from "zod";
 import { cmpDec, divDec, mulDec, type Dec } from "@/econ/units";
 import { DecSchema, type ReceiptWarning } from "@/schema/receipt";
@@ -53,7 +53,7 @@ export const PolicySchema = z
 
 export type Policy = z.infer<typeof PolicySchema>;
 
-const POLICY_FILE = path.resolve(import.meta.dirname, "../../config/policy.json");
+const POLICY_FILE = configFilePath("policy.json");
 
 let cachedPolicy: Policy | null = null;
 

@@ -114,7 +114,9 @@ export const RewardModelingStateSchema = z.object({
   vaultBalanceRaw: z.string(),
   priceUsd: z.string().nullable(),
   state: z.enum(["modeled", "excluded"]),
-  reason: z.string().optional(),
+  // §4 canonicalization renders an absent field as null in stored JSON, so
+  // the replay path must accept both the absent and the null form (T37/44).
+  reason: z.string().nullish(),
 });
 export type RewardModelingState = z.infer<typeof RewardModelingStateSchema>;
 
@@ -230,9 +232,13 @@ export const TypedFailureSchema = z.object({
 export type TypedFailure = z.infer<typeof TypedFailureSchema>;
 
 export const InspectRejectedSchema = z.object({
-  code: z.literal("INSPECT_ALREADY_RUN"),
+  // Spent (one inspection per run) or the advisory action disagreeing with
+  // the server-selected inspectTarget (Task 38).
+  code: z.enum(["INSPECT_ALREADY_RUN", "INSPECT_TARGET_MISMATCH"]),
   snapshotId: z.string(),
+  expected: Action.optional(),
 });
+
 export type InspectRejected = z.infer<typeof InspectRejectedSchema>;
 
 /* ────────────────────────── Receipt envelope ────────────────────────── */
@@ -249,7 +255,8 @@ export const SourceManifestSchema = z.object({
   rpcReads: z.array(
     z.object({
       method: z.string(),
-      contextSlot: z.number().int(),
+      // Nullable: slot-less reads record null — a recorded 0 would fabricate a slot.
+      contextSlot: z.number().int().nullable(),
       fetchedAtUtc: z.string(),
     }),
   ),

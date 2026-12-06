@@ -80,6 +80,7 @@ import {
   mulDec,
   sqrtDec,
   sqrtPriceX64ToPrice,
+  pow10Of,
   type Dec,
 } from "@/econ/units";
 import {
@@ -270,11 +271,6 @@ export function assertBase58(addresses: string[]): void {
 
 /* ───────────────────────── price surface ───────────────────────── */
 
-/** `10^k` as a canonical `Dec` (negative k shifts under the decimal point). */
-function pow10Dec(k: number): Dec {
-  if (!Number.isInteger(k)) throw new RangeError(`exponent must be an integer, got ${k}`);
-  return k >= 0 ? `1${"0".repeat(k)}` : `0.${"0".repeat(-k - 1)}1`;
-}
 
 /**
  * Per-trade price of A in B (§7.1, the G3 pair — Task 31's gate consumes
@@ -284,7 +280,7 @@ function pow10Dec(k: number): Dec {
  * way, and raw legs keep the convention the anomaly notional relies on.
  */
 export function priceBperA(t: Trade, decimalsA: number, decimalsB: number, mintA: string): Dec {
-  const shift = pow10Dec(decimalsA - decimalsB);
+  const shift = pow10Of(decimalsA - decimalsB);
   const ratio =
     t.inputMint === mintA
       ? divDec(t.amountOutRaw.toString(), t.amountInRaw.toString())
@@ -767,7 +763,7 @@ export async function loadMarketData(
     // Volumes for the notional reconciliation carry the anomaly module's
     // B × 10^((dA+dB)/2) convention; the factor is irrational for odd
     // dA+dB, so it comes from sqrtDec — never a decimal shift (off by √10).
-    const matchScale = sqrtDec(pow10Dec(decimalsA + decimalsB));
+    const matchScale = sqrtDec(pow10Of(decimalsA + decimalsB));
     // Task 13's candle map is keyed by minute index, not epoch seconds.
     const candleByMinute = new Map(
       bars.map((bar) => [

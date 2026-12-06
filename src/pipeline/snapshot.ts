@@ -94,6 +94,22 @@ export interface NormalizedSnapshotTickArray {
 }
 
 /**
+ * Fee-growth facts the §6.3 SDK-refreshed fee quote needs but the receipt
+ * schemas deliberately do not carry: the pool's global counters, the
+ * position's checkpoints and the reward-update timestamp. They are chain
+ * facts of the same consistent pass — stored on the normalized snapshot so
+ * the quote surface (Task 37) can recompute owed fees without a second
+ * chain read, and replay stays a pure function of the stored snapshot.
+ */
+export interface NormalizedSnapshotFeeGrowth {
+  poolGlobalA: string;
+  poolGlobalB: string;
+  positionCheckpointA: string;
+  positionCheckpointB: string;
+  rewardLastUpdatedTimestamp: string;
+}
+
+/**
  * §5's normalized snapshot: the receipt-adjacent, canonical-JSON-safe state
  * a run (and its replay) is computed from. `snapshotId` covers exactly the
  * three inputs below — a fresh run with a new `chainSlot` or `dataAsOfUtc`
@@ -113,6 +129,7 @@ export interface NormalizedSnapshot {
   position: PositionState;
   rewards: NormalizedSnapshotReward[];
   ticks: NormalizedSnapshotTickArray[];
+  feeGrowth: NormalizedSnapshotFeeGrowth;
 }
 
 export type SnapshotResult =
@@ -402,6 +419,13 @@ function normalizeSnapshot(pass: SnapshotPass, target: SnapshotTarget, computedA
     position,
     rewards: pass.rewards,
     ticks: pass.ticks,
+    feeGrowth: {
+      poolGlobalA: pass.decodedPool.feeGrowthGlobalA.toString(),
+      poolGlobalB: pass.decodedPool.feeGrowthGlobalB.toString(),
+      positionCheckpointA: pass.decodedPosition.feeGrowthCheckpointA.toString(),
+      positionCheckpointB: pass.decodedPosition.feeGrowthCheckpointB.toString(),
+      rewardLastUpdatedTimestamp: pass.decodedPool.rewardLastUpdatedTimestamp.toString(),
+    },
   };
 }
 

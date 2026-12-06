@@ -7,7 +7,7 @@
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
-    "test": "vitest run",
+    "test": "node scripts/check-no-broadcast.mts && vitest run",
     "test:e2e": "playwright test --pass-with-no-tests",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
