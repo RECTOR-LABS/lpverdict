@@ -69,7 +69,8 @@ import { getTickArrayStartTickIndex, isPositionInRange } from "@orca-so/whirlpoo
 import { z } from "zod";
 
 import { loadPolicy, policyNumberAsDec } from "@/econ/policy";
-import { cmpDec, divDec, type Dec } from "@/econ/units";
+import { cmpDec } from "@/econ/units";
+import { otherLiquidity, postActionShare } from "@/econ/share";
 import { failureWithNext, MODEL_VERSION } from "@/econ/verdict";
 import { loadWalletModeConfig } from "@/pipeline/arms";
 import { snapshotConsistent, type RawSnapshot } from "@/pipeline/consistency";
@@ -216,10 +217,14 @@ function reReadDrift(stored: StoredSnapshotState["snapshot"], fresh: NormalizedS
 /**
  * The smallest ratified fraction that brings the active share back within
  * the §6.10 block threshold (the largest when none suffices) — the exact
- * selection `buildArmEconomics` applies to the REDUCE arm (arms.ts), so the
- * inspection simulates the same reduction the verdict modeled.
+ * rule `buildArmEconomics` applies to the REDUCE arm (arms.ts), through the
+ * same exported `postActionShare`/`otherLiquidity` helpers (§6.5: six
+ * fractional digits, half-up, the zero-total `"0"` guard), so the inspection
+ * simulates the same reduction the verdict modeled, bit-identical at the
+ * rounding band and on the degenerate all-zero pool. Exported as the parity
+ * seam the boundary test asserts against.
  */
-function policyReduceFraction(fresh: NormalizedSnapshot): number {
+export function policyReduceFraction(fresh: NormalizedSnapshot): number {
   const policy = loadPolicy();
   const inRange = isPositionInRange(
     BigInt(fresh.pool.sqrtPriceX64),
@@ -228,15 +233,13 @@ function policyReduceFraction(fresh: NormalizedSnapshot): number {
   );
   const liquidity = BigInt(fresh.position.liquidityL);
   const positionIfActive = inRange ? liquidity : BigInt(0);
-  const otherL = BigInt(fresh.pool.liquidityPool) - positionIfActive;
-  const shareAfter = (remaining: bigint): Dec =>
-    !inRange ? "0" : divDec(remaining.toString(), (otherL + remaining).toString());
+  const otherL = otherLiquidity(BigInt(fresh.pool.liquidityPool), positionIfActive);
   const fractions = policy.reduceFractions;
   const sufficient = fractions.find(
     (fraction) =>
       fraction < 1 &&
       cmpDec(
-        shareAfter((liquidity * BigInt(Math.round(fraction * 100))) / BigInt(100)),
+        postActionShare((liquidity * BigInt(Math.round(fraction * 100))) / BigInt(100), otherL, inRange),
         policyNumberAsDec(policy.maxActiveLiquidityShareBlock),
       ) <= 0,
   );

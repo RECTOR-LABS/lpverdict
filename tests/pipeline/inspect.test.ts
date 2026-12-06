@@ -18,8 +18,12 @@ import { buildDeps, type Deps } from "@/pipeline/deps";
 import { computeVerdict } from "@/pipeline/engine";
 import { takeSnapshot } from "@/pipeline/snapshot";
 import { collectFeesQuote, decreaseLiquidityQuote } from "@/providers/orca-quotes";
-import { parseSimulateLogs, runInspection } from "@/pipeline/inspect";
+import { parseSimulateLogs, policyReduceFraction, runInspection } from "@/pipeline/inspect";
 import { parseInspectReceipt, parseInspectRejected } from "@/schema/receipt";
+import { loadPolicy, policyNumberAsDec } from "@/econ/policy";
+import { cmpDec } from "@/econ/units";
+import { otherLiquidity, postActionShare } from "@/econ/share";
+import type { NormalizedSnapshot } from "@/pipeline/snapshot";
 
 /* ───────────────── deterministic literals (byte-tagged, never signed) ───────────────── */
 
@@ -563,6 +567,105 @@ describe("runInspection (fixture mode)", () => {
     expect(receipt.feeLamports).toBe("5000");
     expect(receipt.logs.slice(0, -1)).toEqual(simulationLogs(EXIT_DELTA_A, EXIT_DELTA_B));
     expect(receipt.logs[receipt.logs.length - 1]).toContain("fee estimate unavailable");
+  });
+});
+
+/* ───────────────── the re-derived REDUCE fraction's parity with arms ───────────────── */
+
+/** Price 1.0 in x64: tick 0, inside the position bounds −192/320. */
+const PARITY_SQRT_PRICE_X64 = "18446744073709551616";
+
+/** A minimal snapshot carrying exactly what the fraction rule reads. */
+function paritySnapshot(poolLiquidity: bigint, positionLiquidity: bigint): NormalizedSnapshot {
+  return {
+    snapshotId: "parity-probe",
+    computedAt: "2026-12-06T00:00:00Z",
+    chainSlot: 0,
+    dataAsOf: "2026-12-06T00:00:00Z",
+    usdAsOf: "2026-12-06T00:00:00Z",
+    pool: {
+      address: POOL,
+      dexId: "orca",
+      feeRateHundredthsBp: 3000,
+      protocolFeeRateBp: 3333,
+      tickSpacing: 64,
+      sqrtPriceX64: PARITY_SQRT_PRICE_X64,
+      currentTick: 0,
+      liquidityPool: poolLiquidity.toString(),
+      feeTierIndex: 64,
+      isFixedFee: true,
+      mints: {
+        a: { address: MINT_A, decimals: 9, freezeAuthority: null },
+        b: { address: MINT_B, decimals: 6, freezeAuthority: null },
+      },
+      lowerTick: -192,
+      upperTick: 320,
+    },
+    position: {
+      mint: POSITION_MINT,
+      positionAccount: POSITION_ACCOUNT,
+      owner: OWNER,
+      lowerTick: -192,
+      upperTick: 320,
+      liquidityL: positionLiquidity.toString(),
+      feeOwedA: "0",
+      feeOwedB: "0",
+      openingTimeUtc: null,
+    },
+    rewards: [],
+    ticks: [],
+    feeGrowth: {
+      poolGlobalA: "0",
+      poolGlobalB: "0",
+      positionCheckpointA: "0",
+      positionCheckpointB: "0",
+      rewardLastUpdatedTimestamp: "0",
+    },
+  } as unknown as NormalizedSnapshot;
+}
+
+/**
+ * The arms-side selection restated verbatim from `buildArmEconomics`
+ * (arms.ts REDUCE arm): the smallest ratified fraction whose post-action
+ * share, computed through the same exported §6.5 helpers, sits within the
+ * §6.10 block threshold — the largest tested fraction when none does.
+ */
+function armsReduceFraction(poolLiquidity: bigint, positionLiquidity: bigint, inRange: boolean): number {
+  const policy = loadPolicy();
+  const positionIfActive = inRange ? positionLiquidity : BigInt(0);
+  const otherL = otherLiquidity(poolLiquidity, positionIfActive);
+  const sufficient = policy.reduceFractions.find(
+    (fraction) =>
+      fraction < 1 &&
+      cmpDec(
+        postActionShare((positionLiquidity * BigInt(Math.round(fraction * 100))) / BigInt(100), otherL, inRange),
+        policyNumberAsDec(policy.maxActiveLiquidityShareBlock),
+      ) <= 0,
+  );
+  return sufficient ?? Math.max(...policy.reduceFractions);
+}
+
+describe("policyReduceFraction parity with the arms rule", () => {
+  it("selects the same fraction at the round-6 boundary band and on the all-zero pool", () => {
+    // Boundary band: r = 0.25 leaves 1_000_000 over L_other 2_999_999 — the
+    // exact share 1_000_000/3_999_999 ≈ 0.2500000625 is ABOVE the exact
+    // 0.25 block threshold but rounds (half-up, six digits) to "0.25",
+    // inside arms' band. The DEC_SCALE-18 inline mirror this replaces read
+    // the exact value and jumped to r = 0.5 — a different reduction than the
+    // verdict modeled.
+    const poolLiquidity = BigInt(6_999_999);
+    const positionLiquidity = BigInt(4_000_000);
+    expect(postActionShare(BigInt(1_000_000), otherLiquidity(poolLiquidity, positionLiquidity), true)).toBe("0.25");
+    expect(policyReduceFraction(paritySnapshot(poolLiquidity, positionLiquidity))).toBe(0.25);
+    expect(policyReduceFraction(paritySnapshot(poolLiquidity, positionLiquidity))).toBe(
+      armsReduceFraction(poolLiquidity, positionLiquidity, true),
+    );
+
+    // Degenerate all-zero pool: no denominator, no share to report — the
+    // §6.5 "0" guard yields the first ratified fraction; the inline mirror
+    // threw a division-by-zero here.
+    expect(policyReduceFraction(paritySnapshot(BigInt(0), BigInt(0)))).toBe(0.25);
+    expect(policyReduceFraction(paritySnapshot(BigInt(0), BigInt(0)))).toBe(armsReduceFraction(BigInt(0), BigInt(0), true));
   });
 });
 
