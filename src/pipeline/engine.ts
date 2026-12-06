@@ -514,8 +514,13 @@ async function resolveCandidate(
   };
 }
 
-/** The §2 production read adapters over the CoinGecko + RPC clients. */
-function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => string): DiscoveryDeps {
+/**
+ * The §2 production read adapters over the CoinGecko + RPC clients.
+ * Exported for GET /api/demo-candidate, which composes it with
+ * `deterministicCandidate` exactly as `resolveCandidate` does — the raw
+ * CoinGecko client satisfies the recording wrapper's structural surface.
+ */
+export function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => string): DiscoveryDeps {
   return {
     candidatePools: async (): Promise<PoolRanking[]> => {
       const entries: { poolAddress: string; h24: number }[] = [];
