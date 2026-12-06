@@ -7,6 +7,10 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
+      // A wide table scrolls its wrapper; the wrapper is focusable so the
+      // region stays keyboard-operable (axe scrollable-region-focusable,
+      // WCAG 2.1 AA — Task 57 sweep).
+      tabIndex={0}
       className="relative w-full overflow-x-auto"
     >
       <table

@@ -158,8 +158,9 @@ const CategoryBar = React.forwardRef<HTMLDivElement, CategoryBarProps>(
       <div
         ref={forwardedRef}
         className={cn(className)}
+        role="img"
         aria-label="Category bar"
-        aria-valuenow={marker?.value}
+        {...(marker !== undefined ? { "aria-valuenow": marker.value } : {})}
         tremor-id="tremor-raw"
         {...props}
       >

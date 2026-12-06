@@ -38,7 +38,7 @@ describe("run view (SPEC-FE §2–§5)", () => {
   it("posts the demo body for ?demo=1 and renders the manifest breadcrumbs from the receipt", async () => {
     vi.mocked(fetch).mockResolvedValue(stubResponse(receiptResponse));
 
-    render(<RunView demo />);
+    const { container } = render(<RunView demo />);
 
     // The single blocking POST carries the demo flag.
     await vi.waitFor(() => {
@@ -55,6 +55,14 @@ describe("run view (SPEC-FE §2–§5)", () => {
     // No verdict-placeholder section fabricates data; placeholders are labeled.
     expect(screen.getByText("Current economics")).toBeInTheDocument();
     expect(screen.getByText("Scenario economics")).toBeInTheDocument();
+    // Task 52 mounts the comparison section in place of its placeholder.
+    expect(screen.getByLabelText("Comparison")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="placeholder-comparison"]')).toBeNull();
+    // Task 55 mounts the inspection panel in place of its placeholder; the
+    // request-EXIT flow is absent from the tree with the flag unset.
+    expect(container.querySelector('[data-slot="placeholder-inspection"]')).toBeNull();
+    expect(container.querySelector('[data-slot="inspect-panel"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="request-exit"]')).toBeNull();
   });
 
   it("fetches GET /api/verdict/{snapshotId} in replay mode and renders the stored receipt", async () => {

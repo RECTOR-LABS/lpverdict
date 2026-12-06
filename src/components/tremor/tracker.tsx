@@ -87,14 +87,20 @@ const Tracker = React.forwardRef<HTMLDivElement, TrackerProps>(
         className={cn("group flex h-8 w-full items-center", className)}
         {...props}
       >
-        {data.map((props, index) => (
-          <Block
-            key={props.key ?? index}
-            defaultBackgroundColor={defaultBackgroundColor}
-            hoverEffect={hoverEffect}
-            {...props}
-          />
-        ))}
+        {data.map((props, index) => {
+          // The key rides `props` (tremor's block contract), so it is
+          // destructured out before the spread: React 19 rejects a key that
+          // arrives inside a spread object.
+          const { key: blockKey, ...block } = props;
+          return (
+            <Block
+              key={blockKey ?? index}
+              defaultBackgroundColor={defaultBackgroundColor}
+              hoverEffect={hoverEffect}
+              {...block}
+            />
+          );
+        })}
       </div>
     )
   },
