@@ -2,9 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { getBase58Decoder, getBase64Encoder } from "@solana/kit";
+import { POSITION_DISCRIMINATOR } from "@orca-so/whirlpools-client";
 
 import { loadPolicy, type Policy } from "@/econ/policy";
 import { PINNED_WHIRLPOOL_PROGRAM_ID } from "@/providers/program-id";
+
+/** The Position discriminator as the memcmp filter's base58 string. */
+const POSITION_MEMCMP_BYTES = getBase58Decoder().decode(POSITION_DISCRIMINATOR);
 
 /**
  * Solana JSON-RPC adapter (SPEC-BE §7.1/§11): raw JSON-RPC 2.0 POSTs — the
@@ -664,7 +668,14 @@ export class RpcClient {
       {
         commitment: "finalized",
         encoding: "base64",
-        filters: [{ memcmp: { offset: 8, bytes: whirlpool } }],
+        filters: [
+          // Oracle accounts share the whirlpool-first layout (discriminator,
+          // whirlpool, …) — only the discriminator separates them from
+          // Positions, so it must AND the whirlpool filter or every
+          // adaptive-fee-era pool contributes a phantom mint.
+          { memcmp: { offset: 0, bytes: POSITION_MEMCMP_BYTES } },
+          { memcmp: { offset: 8, bytes: whirlpool } },
+        ],
         dataSlice: { offset: 40, length: 32 },
       },
     ]);
@@ -701,7 +712,14 @@ export class RpcClient {
       {
         commitment: "finalized",
         encoding: "base64",
-        filters: [{ memcmp: { offset: 8, bytes: whirlpool } }],
+        filters: [
+          // Oracle accounts share the whirlpool-first layout (discriminator,
+          // whirlpool, …) — only the discriminator separates them from
+          // Positions, so it must AND the whirlpool filter or every
+          // adaptive-fee-era pool contributes a phantom position.
+          { memcmp: { offset: 0, bytes: POSITION_MEMCMP_BYTES } },
+          { memcmp: { offset: 8, bytes: whirlpool } },
+        ],
         dataSlice: { offset: 8, length: 88 },
       },
     ]);
