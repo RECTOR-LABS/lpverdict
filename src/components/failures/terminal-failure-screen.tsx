@@ -3,6 +3,7 @@
 import { OctagonAlert } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { formatValue } from "@/lib/format";
 import type { TypedFailure } from "@/schema/receipt";
 
 /**
@@ -30,8 +31,8 @@ export function TerminalFailureScreen({ failure }: { failure: TypedFailure }) {
         <div className="flex flex-col gap-1.5">
           {measured !== undefined ? (
             <p className="font-mono tabular-nums" data-slot="failure-measured">
-              measured {measured}
-              {threshold !== undefined ? <> vs threshold {threshold}</> : null}
+              measured {formatValue(measured)}
+              {threshold !== undefined ? <> vs threshold {formatValue(threshold)}</> : null}
             </p>
           ) : null}
           <p data-slot="failure-next">{next}</p>

@@ -127,6 +127,21 @@ describe("terminal failure screens (taxonomy class ii)", () => {
     expect(screen.getByText(`measured ${failure.measured}`)).toBeInTheDocument();
     expect(screen.queryByText(/vs threshold/)).not.toBeInTheDocument();
   });
+
+  it("routes measured/threshold through the single formatValue pair", () => {
+    // Plain decimal magnitudes arrive grouped (precision never rounded);
+    // the raw ungrouped string must not reach the screen.
+    const failure = parseTypedFailure({
+      code: "INSUFFICIENT_HISTORY",
+      measured: "1234567",
+      threshold: "8",
+      next: "Re-run later; the pool lacks enough completed bars for the horizon.",
+    });
+    render(<TerminalFailureScreen failure={failure} />);
+
+    expect(screen.getByText("measured 1,234,567 vs threshold 8")).toBeInTheDocument();
+    expect(screen.queryByText(/1234567/)).not.toBeInTheDocument();
+  });
 });
 
 describe("run view mounts the failure screens", () => {

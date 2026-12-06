@@ -17,11 +17,14 @@ export function TransportErrorPanel({
   retryable,
   retryAfter,
   onRetry,
+  onReset,
 }: {
   message: string;
   retryable: boolean;
   retryAfter?: number;
   onRetry: () => void;
+  /** Navigation only: a non-retryable failure still gets back to input. */
+  onReset: () => void;
 }) {
   const [secondsLeft, setSecondsLeft] = useState(retryAfter ?? 0);
 
@@ -58,7 +61,15 @@ export function TransportErrorPanel({
             </p>
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        // A re-send cannot succeed (4xx / malformed payload), so the only
+        // control offered is navigation: start over from the input stage.
+        <div>
+          <Button variant="outline" onClick={onReset}>
+            Start a new run
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

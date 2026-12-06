@@ -142,4 +142,42 @@ describe("run view (SPEC-FE §2–§5)", () => {
     expect(screen.getByText("snapshot")).toBeInTheDocument();
     expect(screen.getByText("economics")).toBeInTheDocument();
   });
+
+  it("keeps every manifest rpc read visible when same-pass reads share method and slot", async () => {
+    const receipt = makeReceipt({
+      manifest: {
+        ...makeReceipt().manifest,
+        rpcReads: [
+          { method: "getAccountInfo", contextSlot: 12345, fetchedAtUtc: "2026-12-05T00:00:01.000Z" },
+          { method: "getAccountInfo", contextSlot: 12345, fetchedAtUtc: "2026-12-05T00:00:02.000Z" },
+        ],
+      },
+    });
+    vi.mocked(fetch).mockResolvedValue(stubResponse({ class: "receipt", receipt }));
+
+    render(<RunView demo />);
+
+    // Same method + contextSlot must not collide on the list key and drop
+    // the second read; the fetch timestamp separates same-pass reads.
+    expect(await screen.findByText("2026-12-05T00:00:01.000Z")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-05T00:00:02.000Z")).toBeInTheDocument();
+  });
+
+  it("gives a non-retryable transport error a path back to input", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      stubResponse({ error: "bad_request" }, { status: 400 }),
+    );
+
+    render(<RunView demo />);
+
+    // The 4xx offers no retry (a re-send cannot succeed), but it is not a
+    // dead end: a new run can be started from the input stage.
+    expect(
+      await screen.findByText(/rejected before the pipeline ran/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /start a new run/i }));
+    expect(screen.getByLabelText("Position mint")).toBeInTheDocument();
+    expect(screen.queryByText(/rejected before the pipeline ran/i)).not.toBeInTheDocument();
+  });
 });

@@ -219,6 +219,7 @@ export function RunView({ snapshotId, demo = false, positionMint, scenario }: Ru
         retryable={failureRef.current.retryable}
         retryAfter={state.retryAfter}
         onRetry={retry}
+        onReset={() => setState(initialPipelineState("input"))}
       />
     );
   }

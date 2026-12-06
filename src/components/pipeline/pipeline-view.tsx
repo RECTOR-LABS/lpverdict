@@ -53,7 +53,10 @@ function ManifestBreadcrumbs({ manifest }: { manifest: VerdictReceipt["manifest"
         <h3 className="text-xs text-subtle">RPC reads</h3>
         <ul className="flex flex-col gap-1">
           {manifest.rpcReads.map((read) => (
-            <li key={`${read.method}-${read.contextSlot}`} className="flex gap-2 font-mono text-xs">
+            <li
+              key={`${read.method}-${read.contextSlot}-${read.fetchedAtUtc}`}
+              className="flex gap-2 font-mono text-xs"
+            >
               <span className="text-foreground">{read.method}</span>
               <span className="text-subtle">slot</span>
               <span className="tabular-nums text-foreground">{read.contextSlot}</span>
