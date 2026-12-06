@@ -364,9 +364,34 @@ test.describe("axe sweep over the fixture set", () => {
     await expectNoViolations(page, "evidence not found");
   });
 
-  test("reduced motion freezes the staged reveal and keeps content visible", async ({ page }) => {
+  test("reduced motion freezes the staged reveal and the progress indicator", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await runScenarioToSettled(page, "per-arm-infeasible");
+
+    // Hold the verdict POST so the run stays in flight while asserted: the
+    // skeleton's pulse dot is the progress indicator SPEC-FE §7 names.
+    // Each held POST pushes its resolver; a leg's finally releases the one
+    // its click created (the last pushed so far).
+    const releases: Array<() => void> = [];
+    await page.route("**/api/verdict*", async (route) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      releases.push(resolve);
+      await promise;
+      await route.continue();
+    });
+    const skeleton = page.locator("section[aria-label='Pipeline progress']");
+    const pulseDot = skeleton.locator("span[aria-hidden='true']");
+
+    try {
+      await openRunScenario(page, "per-arm-infeasible");
+      await page.getByRole("button", { name: "Load the deterministic demo candidate" }).click();
+      await skeleton.waitFor({ state: "visible" });
+      const pulse = await pulseDot.evaluate((el) => getComputedStyle(el).animationName);
+      expect(pulse, "the progress pulse is off under prefers-reduced-motion").toBe("none");
+    } finally {
+      releases.at(-1)?.();
+      await skeleton.waitFor({ state: "hidden", timeout: 30_000 });
+      await settleAnimations(page);
+    }
 
     const hero = page.locator("[data-slot='verdict-hero']");
     await expect(hero).toBeVisible();
@@ -380,11 +405,24 @@ test.describe("axe sweep over the fixture set", () => {
     ).toBe(true);
     expect(Number.parseFloat(reduced.opacity), "the hero is fully visible under reduced motion").toBeGreaterThan(0.99);
 
+    // Without the preference the indicator pulses and the reveal runs.
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    try {
+      await page.getByRole("button", { name: "Start a new run" }).click();
+      await page.getByRole("button", { name: "Load the deterministic demo candidate" }).click();
+      await skeleton.waitFor({ state: "visible" });
+      const pulse = await pulseDot.evaluate((el) => getComputedStyle(el).animationName);
+      expect(pulse, "the progress pulse runs without the preference").not.toBe("none");
+    } finally {
+      releases.at(-1)?.();
+      await skeleton.waitFor({ state: "hidden", timeout: 30_000 });
+    }
+
     const full = await hero.evaluate((el) => {
       const style = getComputedStyle(el);
       return { name: style.animationName, duration: style.animationDuration };
     });
     expect(Number.parseFloat(full.duration), "the reveal animation runs without the preference").toBeGreaterThan(0);
+    await page.unroute("**/api/verdict*");
   });
 });
