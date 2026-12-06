@@ -67,11 +67,12 @@ import { env, runGate } from "./lib";
 const SEVEN_DAY_HORIZON_SECONDS = "604800";
 
 /**
- * "Grossly out of line" (§9.6): seven-day reward value at or above the
- * pool's own principal value — ≥5,200% annualized against the capital the
- * rewards are paid into. Real pools sit orders of magnitude below; a ratio
- * here flags a mis-scaled decode for review. The measured ratio is recorded
- * as-is, never clamped to fit.
+ * "Grossly out of line" (§9.6): seven-day reward value above the pool's own
+ * principal value — beyond 5,200% annualized against the capital the
+ * rewards are paid into (the flag is strict: a ratio of exactly 1 is not
+ * flagged). Real pools sit orders of magnitude below; a ratio here flags a
+ * mis-scaled decode for review. The measured ratio is recorded as-is,
+ * never clamped to fit.
  */
 const REWARD_PRINCIPAL_FLAG_RATIO: Dec = "1";
 
@@ -200,6 +201,57 @@ export function emissionSanityRow(
   return { ratio, flagged: cmpDec(ratio, REWARD_PRINCIPAL_FLAG_RATIO) > 0 };
 }
 
+/** One gate verdict decision over the measured facts. */
+export interface VerdictInputs {
+  activeCount: number;
+  /** Active rewards a price values (quote-token rewards count as priced). */
+  pricedActiveCount: number;
+  sevenDayRewardValueB: Dec;
+  ratio: Dec;
+  flagged: boolean;
+  /** Task 14's REWARD_VALUATION_UNSUPPORTED block, null when nothing armed. */
+  blocked: RewardBlocked;
+}
+
+/**
+ * The gate's verdict rule (§9.6, fails closed):
+ * - a reward-free pool passes cleanly (uninitialized/zero slots are expected
+ *   pool state);
+ * - the measured sanity must hold: nonzero over the priced active rewards
+ *   and not grossly out of line (ratio strictly above the flag ratio
+ *   fails);
+ * - an unsupported reward program or an unpriceable active reward FAILS the
+ *   gate — the Task 14 module's `REWARD_VALUATION_UNSUPPORTED` block enters
+ *   the verdict, with the typed reason recorded and the ADR-6
+ *   disclosed-exclusion path armed. Record-and-arm is additive to the
+ *   verdict, never a relaxation: an active reward the economics cannot
+ *   value suppresses the pass and forces the re-target trigger.
+ */
+export function rewardGateVerdict(inputs: VerdictInputs): { pass: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  if (inputs.activeCount > 0) {
+    if (cmpDec(inputs.sevenDayRewardValueB, "0") <= 0) {
+      reasons.push(
+        inputs.pricedActiveCount === 0
+          ? "emission sanity not measurable: no active reward has a CoinGecko price"
+          : "measured seven-day reward value is zero for active rewards — decode collapsed the emission rate",
+      );
+    }
+    if (inputs.flagged) {
+      reasons.push(
+        `emission sanity flagged: seven-day reward value / pool principal = ${inputs.ratio} exceeds the flag ratio ${REWARD_PRINCIPAL_FLAG_RATIO}`,
+      );
+    }
+  }
+  if (inputs.blocked !== null) {
+    reasons.push(
+      `gate fails closed: ${inputs.blocked} armed (ADR-6) — an unsupported reward program or an ` +
+        "unpriceable active reward cannot pass this gate",
+    );
+  }
+  return { pass: reasons.length === 0, reasons };
+}
+
 const meta: Omit<GateEvidence, "verdict" | "measured" | "runAtUtc"> = {
   gate: "g6-rewards",
   passCriterion:
@@ -209,10 +261,10 @@ const meta: Omit<GateEvidence, "verdict" | "measured" | "runAtUtc"> = {
     "and a CoinGecko simple price are fetched and recorded; the measured emission-rate sanity holds — " +
     "emissions × price × seven-day horizon nonzero over the priced active rewards and not grossly out of " +
     "line with the pool's principal value (ratio ≤ 1; a larger ratio is flagged for review, never " +
-    "clamped). Uninitialized or zero-emission slots are expected pool state: a reward-free pool passes " +
-    "cleanly. An unsupported reward program or an unpriceable active reward is recorded and arms the " +
-    "disclosed-exclusion / REWARD_VALUATION_UNSUPPORTED path (ADR-6); with active rewards but no " +
-    "priceable one, the sanity is not measurable and fails",
+    "clamped). The gate FAILS CLOSED on an unsupported reward-token program or an unpriceable active " +
+    "reward: the typed failure REWARD_VALUATION_UNSUPPORTED is recorded with its reason and arms the " +
+    "disclosed-exclusion path (ADR-6), and the verdict fails — re-target before Day 7. Uninitialized or " +
+    "zero-emission slots are expected pool state: a reward-free pool passes cleanly",
   failAction:
     "Re-target before Day 7 — a reward-decode or emission-sanity failure is surfaced to RECTOR with the " +
     "measured ratio; never worked around, never clamped",
@@ -393,22 +445,15 @@ async function verifyRewardDecode(): Promise<GateEvidence> {
   const pricedActive = sanityEntries.filter(
     (entry) => entry.isQuoteToken || entry.priceUsd !== null,
   );
-  const sanityHolds =
-    slots.active.length === 0 ||
-    (cmpDec(sevenDayValueB, "0") > 0 && !sanity.flagged);
-  const reasons: string[] = [];
-  if (slots.active.length > 0 && cmpDec(sevenDayValueB, "0") <= 0) {
-    reasons.push(
-      pricedActive.length === 0
-        ? "emission sanity not measurable: no active reward has a CoinGecko price"
-        : "measured seven-day reward value is zero for active rewards — decode collapsed the emission rate",
-    );
-  }
-  if (sanity.flagged) {
-    reasons.push(
-      `emission sanity flagged: seven-day reward value / pool principal = ${sanity.ratio} exceeds the flag ratio ${REWARD_PRINCIPAL_FLAG_RATIO}`,
-    );
-  }
+  const verdict = rewardGateVerdict({
+    activeCount: slots.active.length,
+    pricedActiveCount: pricedActive.length,
+    sevenDayRewardValueB: sevenDayValueB,
+    ratio: sanity.ratio,
+    flagged: sanity.flagged,
+    blocked: modeling.blocked,
+  });
+  const { pass, reasons } = verdict;
 
   const facts: G6Facts = {
     snapshotId: snapshot.snapshotId,
@@ -490,7 +535,6 @@ async function verifyRewardDecode(): Promise<GateEvidence> {
     reasons,
   };
 
-  const pass = sanityHolds;
   const measured = pass
     ? `reward decode passed on pool ${candidate.poolAddress}: ${facts.slots.uninitializedCount} uninitialized / ` +
       `${facts.slots.zeroEmission.length} zero-emission / ${facts.slots.active.length} active reward slot(s); ` +
@@ -498,8 +542,7 @@ async function verifyRewardDecode(): Promise<GateEvidence> {
         ? "reward-free pool — clean pass per §9.6 (uninitialized/zero slots are expected pool state)"
         : `active rewards measured: seven-day emission value ${sevenDayValueB} B against pool principal ` +
           `${principalB} B (ratio ${sanity.ratio}${sanity.flagged ? ", FLAGGED" : ", within the flag ratio"}); ` +
-          `runway balances fetched; extension support parsed; ${rewardPrices.size}/${facts.slots.active.length} active reward(s) priced` +
-          (facts.blocked === null ? "" : `; ${facts.blocked} armed (ADR-6)`)) +
+          `runway balances fetched; extension support parsed; ${rewardPrices.size}/${facts.slots.active.length} active reward(s) priced`) +
       `; detail: ${JSON.stringify(detail)}`
     : `reward decode failed on pool ${candidate.poolAddress}: ${reasons.join("; ")}; ` +
       `detail: ${JSON.stringify(detail)}`;
