@@ -806,8 +806,8 @@
     "principalValueB": "50850.96883068165136496",
     "totalValueB": "50850.96891568165136496",
     "activeShare": "0.002",
-    "exposureAPct": "0.624251",
-    "exposureBPct": "0.375749",
+    "exposureAPct": "62.4251",
+    "exposureBPct": "37.5749",
     "inventory": {
       "closeQuoteA": "31743785390",
       "closeQuoteB": "19107183440"
