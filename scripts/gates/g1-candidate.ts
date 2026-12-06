@@ -139,6 +139,7 @@ export function volume7dFromPage(
   let candles = 0;
   let invalidRows = 0;
   const seenOpens = new Set<number>();
+  const currentDayStart = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
   for (const row of rows) {
     if (!Array.isArray(row) || row.length < 6) {
       invalidRows += 1;
@@ -150,11 +151,11 @@ export function volume7dFromPage(
       invalidRows += 1;
       continue;
     }
-    // Completed daily candles inside the trailing seven-day window only; the
-    // in-progress day is dropped, not extrapolated. Repeated open timestamps
-    // are page-boundary repeats and count once.
+    // Completed daily candles of the seven UTC days preceding the current
+    // one only; the in-progress day is dropped, not extrapolated. Repeated
+    // open timestamps are page-boundary repeats and count once.
     const completed = openTs + DAY_SECONDS <= nowSec;
-    const inWindow = openTs >= nowSec - VOLUME_WINDOW_DAYS * DAY_SECONDS;
+    const inWindow = openTs >= currentDayStart - VOLUME_WINDOW_DAYS * DAY_SECONDS;
     if (!completed || !inWindow || seenOpens.has(openTs)) continue;
     seenOpens.add(openTs);
     volume = addDec(volume, String(candleVolume));
@@ -355,6 +356,8 @@ export interface DiscoveryRun {
   listed: number;
   poolsEndpoint: string;
   screenedPositions: number;
+  /** Ranked pools whose positions the lazy walk actually screened. */
+  screenedPoolCount: number;
 }
 
 /** The live discovery walk. Throws on chain/decode defects — fail evidence, never a skip. */
@@ -392,18 +395,22 @@ export async function runCandidateDiscovery(
   const listed = entries.length;
   const candidates = preSelectCandidates(entries);
 
-  // Seven-day ranking volume per candidate, one daily-candle call each.
+  // Seven-day ranking volume per candidate, one daily-candle call each. The
+  // anchor is the last UTC day boundary with limit 8: exactly the seven
+  // completed days plus the boundary candle the completed-window check
+  // drops — the ranking window is never a partial day short.
   const nowSec = Math.floor(Date.now() / 1000);
+  const lastUtcDayBoundary = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
   const volumes = new Map<string, Dec>();
   for (const candidate of candidates) {
     const page = await cg.get<OhlcvPage>(
       `onchain/networks/${NETWORK}/pools/${candidate.poolAddress}/ohlcv/day`,
       {
         aggregate: "1",
-        before_timestamp: String(nowSec),
+        before_timestamp: String(lastUtcDayBoundary),
         currency: "usd",
         include_empty_intervals: "true",
-        limit: String(VOLUME_WINDOW_DAYS),
+        limit: "8",
       },
     );
     volumes.set(candidate.poolAddress, volume7dFromPage(page, nowSec).volume);
@@ -448,13 +455,18 @@ export async function runCandidateDiscovery(
   };
 
   const selection = await deterministicCandidate(deps);
+  const ranked = rankPools([...prepared.values()].map((pool) => pool.ranking));
   const screenedPositions = [...prepared.values()].reduce((sum, pool) => sum + pool.mints.length, 0);
+  // The walk is lazy and stops at the first passing pool: only the ranked
+  // pools whose positions were actually screened count toward the evidence.
+  const screenedPoolCount = [...prepared.values()].filter((pool) => pool.summaries !== null).length;
   return {
     selection,
-    ranked: rankPools([...prepared.values()].map((pool) => pool.ranking)),
+    ranked,
     listed,
     poolsEndpoint,
     screenedPositions,
+    screenedPoolCount,
   };
 }
 
@@ -532,17 +544,21 @@ async function discoverAndRecord(): Promise<GateEvidence> {
       await delay(RPC_RETRY_DELAY_MS);
     }
   }
-  const { selection, ranked, listed, poolsEndpoint, screenedPositions } = discovery;
+  const { selection, ranked, listed, poolsEndpoint, screenedPositions, screenedPoolCount } = discovery;
   printOutcome(selection, ranked, listed);
+  const screenedBreadth =
+    screenedPoolCount === 1
+      ? `pool #1 of ${ranked.length} ranked`
+      : `pools #1-${screenedPoolCount} of ${ranked.length} ranked`;
 
   const measured = selection.ok
     ? `candidate pool ${selection.candidate.pool.poolAddress}, position mint ` +
       `${selection.candidate.position.positionMint}, activeShare ${selection.candidate.position.activeShare} ` +
       `vs minDiscoveryActiveShare ${loadPolicy().minDiscoveryActiveShare}; ${screenedPositions} position(s) ` +
-      `screened across ${ranked.length} ranked pool(s) from ${listed} listed via GET /${poolsEndpoint}; ` +
+      `screened in ${screenedBreadth} (lazy walk) from ${listed} listed via GET /${poolsEndpoint}; ` +
       `rejections ${selection.rejections.length}; detail: ${evidencePayload(selection, ranked, { endpoint: poolsEndpoint, listed })}`
-    : `no candidate: ${selection.failure.code}; ${screenedPositions} position(s) screened across ` +
-      `${ranked.length} ranked pool(s) from ${listed} listed via GET /${poolsEndpoint}; ` +
+    : `no candidate: ${selection.failure.code}; ${screenedPositions} position(s) screened in ` +
+      `${screenedBreadth} (lazy walk) from ${listed} listed via GET /${poolsEndpoint}; ` +
       `rejections ${selection.rejections.length}; ` +
       `detail: ${evidencePayload(selection, ranked, { endpoint: poolsEndpoint, listed })}`;
 
