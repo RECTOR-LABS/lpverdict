@@ -379,14 +379,18 @@ export class CoinGeckoClient {
     }
   }
 
-  /** Quota probe via `GET /key`, projected to the typed shape. */
+  /**
+   * Quota probe via `GET /key`, projected to the typed shape. Field names
+   * verified live 2026-12-06 (G8): `rate_limit_request_per_minute` and
+   * `current_remaining_monthly_calls`; the older shapes stay as fallbacks.
+   */
   async quota(): Promise<CoinGeckoQuota> {
     const raw = await this.get<Record<string, unknown>>("key");
     return {
       plan: typeof raw.plan === "string" ? raw.plan : "",
-      rateLimitPerMinute: asNumber(raw.rate_limit_per_minute),
+      rateLimitPerMinute: asNumber(raw.rate_limit_request_per_minute ?? raw.rate_limit_per_minute),
       monthlyCallCredit: asNumber(raw.monthly_call_credit ?? raw.total_monthly_credit),
-      remainingCalls: asNumber(raw.remaining_calls ?? raw.total_remaining_credit),
+      remainingCalls: asNumber(raw.current_remaining_monthly_calls ?? raw.total_remaining_credit),
     };
   }
 

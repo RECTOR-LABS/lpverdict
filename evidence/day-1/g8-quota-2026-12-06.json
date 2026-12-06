@@ -1,0 +1,13 @@
+{
+  "gate": "g8-quota",
+  "runAtUtc": "2026-12-06T10:58:58.213Z",
+  "verdict": "pass",
+  "passCriterion": "GET /key live returns the quota shape with the Analyst signature — plan labeled, rate limit ≥ 500/min and monthly credit ≥ 500,000 (CoinGecko labels this tier \"Other\"; the magnitudes are the Analyst plan), remaining credit > 0 — with config/wallet-mode.json (DR-1: third-party demo position, owner as presumed fee payer, ADR-7) and config/lvr-mode.json (ADR-11 row 7: enabled-with-coverage) written from the RECTOR ruling of record",
+  "measured": "quota live: plan=Other (CoinGecko's tier label; the Analyst signature is the magnitude pair 500/min ≥ 500/min and 500000 monthly credit ≥ 500000); remaining_calls=494463; ruling configs written: config/wallet-mode.json, config/lvr-mode.json (wallet mode third_party_owner_as_fee_payer, LVR enabled-with-coverage); thresholds: config/policy.json ratified as committed (ruling b — no amendment)",
+  "failAction": "STOP: the CoinGecko quota is unverified or exhausted — quota-dependent gates and runs cannot proceed until the Analyst plan is confirmed live; the ruling configs remain records of record and stand once the quota is restored",
+  "inputs": [
+    "pro-api.coingecko.com GET /key (quota)",
+    "COINGECKO_API_KEY (header only, never URL)",
+    "RECTOR rulings bundle of record 2026-12-06: (a) DR-1 wallet mode, (b) thresholds ratified as committed, (e) LVR enabled-with-coverage"
+  ]
+}
