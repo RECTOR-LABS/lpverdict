@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { CgAttribution } from "@/components/attribution";
+import { TerminalFailureScreen } from "@/components/failures/terminal-failure-screen";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,9 +22,8 @@ import type { VerdictReceipt } from "@/schema/receipt";
  * the response (plan decision: server-side breadcrumbs are not observable
  * over the frozen §8 contract) — plus one labeled neutral placeholder per
  * verdict section; producer tasks (47–55) mount their components into this
- * table. The failure branch is a placeholder for the Task 47 terminal-failure
- * screens. Nothing here fabricates data: every rendered value is a receipt
- * field.
+ * table. The failure branch renders the Task 47 terminal-failure screen.
+ * Nothing here fabricates data: every rendered value is a receipt field.
  */
 
 export type RunOverrides = {
@@ -162,30 +162,9 @@ export function PipelineView({
   onReset: () => void;
 }) {
   if (state.phase === "failure") {
-    // Placeholder for the Task 47 terminal-failure screens: the typed facts,
-    // nothing that could read as a verdict.
-    return (
-      <section
-        aria-label="Terminal gate failure"
-        className="flex flex-col gap-2 rounded-md border border-border bg-card p-4"
-      >
-        <h2 className="font-mono text-sm font-semibold tracking-tight">
-          Terminal gate failure: {state.failure.code}
-        </h2>
-        {state.failure.measured !== undefined ? (
-          <p className="text-sm">
-            measured <span className="font-mono tabular-nums">{state.failure.measured}</span>
-            {state.failure.threshold !== undefined ? (
-              <>
-                {" "}
-                vs threshold <span className="font-mono tabular-nums">{state.failure.threshold}</span>
-              </>
-            ) : null}
-          </p>
-        ) : null}
-        <p className="text-sm text-subtle">{state.failure.next}</p>
-      </section>
-    );
+    // The Task 47 terminal-failure screen (SPEC-UIUX §4 screen 4): the typed
+    // facts, nothing that could read as a verdict.
+    return <TerminalFailureScreen failure={state.failure} />;
   }
 
   const { receipt } = state;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ImportRejectionScreen } from "@/components/failures/import-rejection-screen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -239,7 +240,7 @@ export function RunView({ snapshotId, demo = false, positionMint, scenario }: Ru
   }
 
   // Input stage (SPEC-FE §3): the mint entry, the demo path one click away,
-  // and class-(i) rejections rendered in-stage (placeholder until Task 47).
+  // and class-(i) rejections rendered in-stage (§5.1).
   return (
     <section aria-label="Position input" className="flex flex-col gap-4">
       <form
@@ -275,18 +276,10 @@ export function RunView({ snapshotId, demo = false, positionMint, scenario }: Ru
         </Button>
       </div>
       {state.phase === "rejection" ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-2 rounded-md border border-border bg-card p-4"
-        >
-          <h2 className="font-mono text-sm font-semibold tracking-tight">
-            Import rejected: {state.reason}
-          </h2>
-          <p className="text-sm text-subtle">
-            This input was rejected before the pipeline ran; no verdict was produced. The full
-            rejection screen explains the protocol rule and what a valid input looks like.
-          </p>
-        </div>
+        <ImportRejectionScreen
+          reason={state.reason}
+          onBackToInput={() => setState(initialPipelineState("input"))}
+        />
       ) : null}
     </section>
   );
