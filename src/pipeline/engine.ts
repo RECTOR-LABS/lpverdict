@@ -338,6 +338,12 @@ const FRESHNESS_SECONDS = 90;
  * no verdict fields; the receipt class persists snapshot + receipt rows.
  */
 export async function computeVerdict(input: VerdictRequest, deps: Deps): Promise<VerdictResponse> {
+  // A `rejection-*`/`failure-*` fixture slug serves its bound §8 response
+  // directly (Task 46): the pipeline never runs, so the UI's axe sweep can
+  // reach the rejection and terminal-failure screens deterministically.
+  if (deps.fixtureResponse !== null) {
+    return deps.fixtureResponse;
+  }
   const reads: SourceRead[] = [];
   const cg = recordingCg(deps.cg, reads, deps.nowUtc);
   const rpc = recordingRpc(deps.rpc, reads, deps.nowUtc);
