@@ -85,4 +85,31 @@ describe("bound rejection/failure scenario slugs", () => {
   it("a slug whose bound file is missing is an authoring defect", () => {
     expect(() => depsFor("rejection-adaptive-fee-pool")).toThrow(/binds an unreadable response file/);
   });
+
+  it("the committed fixture tree serves bound slugs without a root clock read", async () => {
+    // The Playwright app points LPVERDICT_FIXTURE_DIR at the repo's
+    // fixtures/ — which carries no root now-utc.json. The bound path must
+    // serve against exactly that shape, with no clock override.
+    const committedRoot = path.resolve(import.meta.dirname, "../../fixtures");
+    const rejection = await computeVerdict(
+      { demo: true },
+      buildDeps("rejection-non-orca-position", { fixtureRoot: committedRoot }),
+    );
+    expect(rejection).toEqual({ class: "rejection", reason: "NON_ORCA_POSITION" });
+    const failure = await computeVerdict(
+      { demo: true },
+      buildDeps("failure-snapshot-unstable", { fixtureRoot: committedRoot }),
+    );
+    expect(failure.class).toBe("typed_failure");
+    if (failure.class !== "typed_failure") return;
+    expect(failure.failure.code).toBe("SNAPSHOT_UNSTABLE");
+  });
+
+  it("the committed fixture tree pins a root clock for the no-scenario demo path", () => {
+    const committedRoot = path.resolve(import.meta.dirname, "../../fixtures");
+    const deps = buildDeps(null, { fixtureRoot: committedRoot });
+    expect(deps.fixtureScenario).toBeNull();
+    expect(deps.fixtureResponse).toBeNull();
+    expect(Number.isNaN(Date.parse(deps.nowUtc()))).toBe(false);
+  });
 });

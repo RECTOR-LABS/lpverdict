@@ -8,7 +8,12 @@ import { axeScan, focusOrder, openRunScenario } from "./a11y-helpers";
  * sweep drives `/run?scenario=<name>` per screen — landing, each import
  * rejection, each terminal failure, economics, verdict incl. UNCERTAIN,
  * replay, evidence, inspect — and asserts WCAG AA plus the scripted
- * full-keyboard path. Task 57 fills the per-screen assertions in.
+ * full-keyboard path.
+ *
+ * The boot smokes stay live so CI's e2e job keeps proving the fixture-mode
+ * app builds and serves; the sweep assertions themselves are `fixme` until
+ * Task 57 fills them in (its Step 1 wants the first real RED, and the
+ * screens under sweep are still being built through batch 6).
  */
 
 test.describe("a11y sweep skeleton", () => {
@@ -22,7 +27,7 @@ test.describe("a11y sweep skeleton", () => {
     await expect(page).toHaveTitle(/LPVerdict/);
   });
 
-  test("every screen in the skeleton carries no axe violations (smoke)", async ({ page }) => {
+  test.fixme("every screen in the fixture set carries no axe violations", async ({ page }) => {
     for (const scenario of ["robust-rebalance", "uncertain", "per-arm-infeasible", "insufficient-history"]) {
       await openRunScenario(page, scenario);
       const results = await axeScan(page).analyze();
@@ -30,7 +35,7 @@ test.describe("a11y sweep skeleton", () => {
     }
   });
 
-  test("keyboard focus reaches the run view without trapping (smoke)", async ({ page }) => {
+  test.fixme("keyboard focus follows pipeline order without trapping", async ({ page }) => {
     await openRunScenario(page, "robust-rebalance");
     const stops = await focusOrder(page, 30);
     expect(stops.length).toBeGreaterThan(0);

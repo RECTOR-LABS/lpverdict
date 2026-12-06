@@ -169,7 +169,10 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
           store: overrides.store ?? createStore(),
           fixtureScenario: scenario,
           fixtureResponse: bound,
-          nowUtc: overrides.nowUtc ?? fixtureRunClock(readScenarioClock(fixtureRoot)),
+          // The bound path runs no pipeline and stamps no snapshot, so it
+          // reads no scenario clock — a root without now-utc.json serves
+          // bound slugs fine. The clock stays overridable for tests.
+          nowUtc: overrides.nowUtc ?? (() => new Date().toISOString()),
         };
       }
     }
