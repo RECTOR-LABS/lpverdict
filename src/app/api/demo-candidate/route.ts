@@ -83,10 +83,11 @@ export async function GET(request: Request): Promise<Response> {
     const cacheKey = scenario === "" ? "live" : scenario;
     let cached: unknown;
     let cacheHit = false;
+    let rowAgeMs = Number.NaN;
     try {
       const row = await deps.store.getCandidateCache(cacheKey);
-      const age = row === null ? Number.NaN : Date.now() - Date.parse(row.updatedUtc);
-      if (row !== null && Number.isFinite(age) && age >= 0 && age < DEMO_CANDIDATE_TTL_MS) {
+      rowAgeMs = row === null ? Number.NaN : Date.now() - Date.parse(row.updatedUtc);
+      if (row !== null && Number.isFinite(rowAgeMs) && rowAgeMs >= 0 && rowAgeMs < DEMO_CANDIDATE_TTL_MS) {
         cached = JSON.parse(row.payload);
         cacheHit = true;
       }
@@ -94,7 +95,10 @@ export async function GET(request: Request): Promise<Response> {
       // Cache read degraded: walk as today.
     }
     if (cacheHit) {
-      memo = { scenario, payload: cached, at: Date.now() };
+      // The memo inherits the row's age, so L1 expires exactly when the L2
+      // row would — combined staleness stays bounded by the one TTL, never
+      // TTL + TTL.
+      memo = { scenario, payload: cached, at: Date.now() - rowAgeMs };
       return Response.json(cached);
     }
     const walked = deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc)).then(

@@ -59,3 +59,7 @@ Both steps execute from the controller side only; this lane never runs them.
 2. Turn Vercel Authentication off on the project.
 
 Status: **EXECUTED 2026-12-07** (controller-run, on RECTOR's recorded GO plus green gates; ledger of record): repo PUBLIC verified, Vercel Authentication OFF, anonymous production 200, batch-7 (PR #7, `ff880dc`) live on the public domain. Remaining post-flip re-verification (landing chip mint, `/replay/{id}`, `/evidence/{id}`) is the pre-freeze operational verification item.
+
+## Post-flip deploy step — Turso bootstrap for the candidate cache (739aed0, 2026-12-07)
+
+The demo-candidate route's cross-instance cache reads the `candidate_cache` table. The table exists only after the storage bootstrap runs against Turso: `npx tsx scripts/storage/migrate.ts` with `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` set (manual step per README's storage-bootstrap section; nothing in package.json or the Vercel build runs migrations). Until it runs, the L2 cache silently no-ops — the degrade path walks as before, so the landing stays correct but the cross-instance rate-limit relief is inert. **Run the bootstrap before the freeze.** The per-instance memo and the typed 503 are unaffected either way.

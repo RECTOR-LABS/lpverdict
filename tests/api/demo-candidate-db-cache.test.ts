@@ -82,6 +82,31 @@ describe("GET /api/demo-candidate L2 store cache", () => {
     expect(store.putCandidateCache).not.toHaveBeenCalled();
   });
 
+  it("ages the memo by the row's age — combined staleness never exceeds one TTL", async () => {
+    // Row is 9 min old at request time; the memo must inherit that age, so
+    // everything expires 1 min later (not 10 min after the L2 hit).
+    store.getCandidateCache.mockResolvedValue({
+      payload: JSON.stringify(PAYLOAD),
+      updatedUtc: "2026-12-06T23:52:00Z",
+    });
+    const first = await GET(demoRequest());
+    expect(first.status).toBe(200);
+    expect(walk).not.toHaveBeenCalled();
+
+    // 1 ms before the row's TTL boundary: still a zero-walk cache hit.
+    vi.setSystemTime(new Date("2026-12-07T00:01:59.999Z")); // row age 09:59.999
+    const withinTtl = await GET(demoRequest());
+    expect(withinTtl.status).toBe(200);
+    expect(walk).not.toHaveBeenCalled();
+
+    // 1 ms past it: both layers are stale — a fresh walk runs and upserts.
+    vi.setSystemTime(new Date("2026-12-07T00:02:00.001Z")); // row age 10:00.001
+    const expired = await GET(demoRequest());
+    expect(expired.status).toBe(200);
+    expect(walk).toHaveBeenCalledTimes(1);
+    expect(store.putCandidateCache).toHaveBeenCalledTimes(1);
+  });
+
   it("walks on an expired row and upserts the fresh payload", async () => {
     store.getCandidateCache.mockResolvedValue({
       payload: JSON.stringify(PAYLOAD),
