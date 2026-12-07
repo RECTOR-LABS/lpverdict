@@ -63,7 +63,9 @@ export async function parseJsonBody<S extends z.ZodType>(request: Request, schem
   return result.data;
 }
 
-/** Maps a route error to its transport status: HttpError verbatim, everything else 500. */
+/** Maps a route error to its transport status: HttpError verbatim, an
+ * RpcRequestError as a typed 503 (structured body `{error, method, code}`,
+ * `Retry-After: 2` on code −1 transport states only), everything else 500. */
 export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
     return Response.json(

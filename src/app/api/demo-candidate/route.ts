@@ -35,50 +35,78 @@ type WalkOutcome =
   | { ok: true; payload: { ok: true; candidate: Record<string, string>; rejections: unknown[] } }
   | { ok: false; payload: { ok: false; failure: unknown } };
 
-/** Shared cold/expired walk, keyed like `memo`; dedups concurrent GETs so a landing burst runs one walk, not N (N walks on a rate-limited free tier mostly 503). */
-let inflight: { scenario: string; walked: Promise<WalkOutcome> } | null = null;
+/** Joiners attach to an in-flight walk no older than this; older slots are
+ * abandoned and a fresh walk starts (comfortably under the route's 60 s
+ * maxDuration, so a stalled/killed walk cannot wedge the slot forever). */
+const WALK_JOIN_CEILING_MS = 30_000;
+
+/** Shared cold/expired walk, keyed like `memo`; dedups concurrent GETs so a landing burst runs one walk, not N (N walks on a rate-limited free tier mostly 503). `token` identifies the slot's owner: only the current slot's walk primes `memo`, and a leader whose walk outlives its slot never re-primes. */
+let inflight: {
+  scenario: string;
+  walked: Promise<WalkOutcome>;
+  startedAt: number;
+  token: object;
+} | null = null;
 
 export async function GET(request: Request): Promise<Response> {
   const scenario = new URL(request.url).searchParams.get("scenario") ?? "";
   if (memo !== null && memo.scenario === scenario && Date.now() - memo.at < DEMO_CANDIDATE_TTL_MS) {
     return Response.json(memo.payload);
   }
+  // A joiner within the ceiling mirrors the shared walk's payload; the
+  // leader owns memo priming, so the joiner only awaits and responds.
+  const shared =
+    inflight !== null &&
+    inflight.scenario === scenario &&
+    Date.now() - inflight.startedAt < WALK_JOIN_CEILING_MS
+      ? inflight
+      : null;
+  let token: object | null = null;
   try {
+    if (shared !== null) {
+      return Response.json((await shared.walked).payload);
+    }
+    // A replaced slot's walk may settle long after everyone stopped
+    // awaiting it (stalled upstream, maxDuration kill); detach its rejection
+    // so it can never surface as unhandled.
+    if (inflight !== null) {
+      inflight.walked.catch(() => {});
+    }
     const deps = depsForRequest(request);
-    let outcome: WalkOutcome;
-    if (inflight !== null && inflight.scenario === scenario) {
-      outcome = await inflight.walked;
-    } else {
-      const walked = deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc)).then(
-        (result): WalkOutcome =>
-          result.ok
-            ? {
+    const walked = deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc)).then(
+      (result): WalkOutcome =>
+        result.ok
+          ? {
+              ok: true,
+              payload: {
                 ok: true,
-                payload: {
-                  ok: true,
-                  candidate: {
-                    poolAddress: result.candidate.pool.poolAddress,
-                    positionMint: result.candidate.position.positionMint,
-                    activeShare: result.candidate.position.activeShare,
-                  },
-                  rejections: result.rejections,
+                candidate: {
+                  poolAddress: result.candidate.pool.poolAddress,
+                  positionMint: result.candidate.position.positionMint,
+                  activeShare: result.candidate.position.activeShare,
                 },
-              }
-            : { ok: false, payload: { ok: false, failure: result.failure } },
-      );
-      inflight = { scenario, walked };
-      outcome = await walked;
+                rejections: result.rejections,
+              },
+            }
+          : { ok: false, payload: { ok: false, failure: result.failure } },
+    );
+    token = {};
+    inflight = { scenario, walked, startedAt: Date.now(), token };
+    const outcome = await walked;
+    // Prime only while this walk still owns the slot: a walk abandoned past
+    // the join ceiling (or a leader whose invocation is dying) must not
+    // overwrite a memo a newer walk already primed.
+    if (outcome.ok && inflight !== null && inflight.token === token) {
+      memo = { scenario, payload: outcome.payload, at: Date.now() };
     }
-    if (!outcome.ok) {
-      return Response.json(outcome.payload);
-    }
-    memo = { scenario, payload: outcome.payload, at: Date.now() };
     return Response.json(outcome.payload);
   } catch (error) {
     // Transport failures (typed 503) and internal errors are never cached —
     // only a successful walk primes the memo.
     return errorResponse(error);
   } finally {
-    inflight = null;
+    if (token !== null && inflight !== null && inflight.token === token) {
+      inflight = null;
+    }
   }
 }

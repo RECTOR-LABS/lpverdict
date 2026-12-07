@@ -94,4 +94,71 @@ describe("GET /api/demo-candidate TTL memo", () => {
     expect(await b.json()).toEqual(await a.json());
     expect(walk).toHaveBeenCalledTimes(1);
   });
+
+  it("abandons a walk past the join ceiling and recovers with a fresh walk", async () => {
+    const stuck = Promise.withResolvers<typeof WALKED>();
+    walk.mockImplementationOnce(() => stuck.promise);
+    const hung = GET(demoRequest());
+    hung.catch(() => {}); // the abandoned walk's response never matters
+    expect(walk).toHaveBeenCalledTimes(1);
+
+    // Past WALK_JOIN_CEILING_MS the stalled slot is discarded: the next GET
+    // walks afresh and responds, even though the first walk never settles.
+    vi.setSystemTime(new Date("2026-12-07T00:00:31Z"));
+    const fresh = Promise.withResolvers<typeof WALKED>();
+    walk.mockImplementationOnce(() => fresh.promise);
+    const recovered = GET(demoRequest());
+    expect(walk).toHaveBeenCalledTimes(2);
+    fresh.resolve(WALKED);
+    const recovery = await recovered;
+    expect(recovery.status).toBe(200);
+    expect(await recovery.json()).toEqual({
+      ok: true,
+      candidate: {
+        poolAddress: WALKED.candidate.pool.poolAddress,
+        positionMint: WALKED.candidate.position.positionMint,
+        activeShare: WALKED.candidate.position.activeShare,
+      },
+      rejections: WALKED.rejections,
+    });
+
+    // The stale walk's late REJECTION is detached: no crash, and the memo
+    // keeps the fresh walk's payload — a third GET stays a cache hit.
+    stuck.reject(new Error("stale walk failed late"));
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date("2026-12-07T00:00:32Z"));
+    const third = await GET(demoRequest());
+    expect(third.status).toBe(200);
+    expect(walk).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a stale walk's late success — only the current slot's walk primes the memo", async () => {
+    const stale = Promise.withResolvers<typeof WALKED>();
+    walk.mockImplementationOnce(() => stale.promise);
+    const hung = GET(demoRequest());
+    hung.catch(() => {});
+    expect(walk).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date("2026-12-07T00:00:31Z"));
+    const fresh = Promise.withResolvers<typeof WALKED>();
+    walk.mockImplementationOnce(() => fresh.promise);
+    const recovered = GET(demoRequest());
+    expect(walk).toHaveBeenCalledTimes(2);
+    fresh.resolve(WALKED);
+    expect((await recovered).status).toBe(200);
+
+    // The abandoned walk succeeds late with a different mint; it must not
+    // re-prime or overwrite the memo the fresh walk already primed.
+    stale.resolve({
+      ...WALKED,
+      candidate: { pool: WALKED.candidate.pool, position: { ...WALKED.candidate.position, positionMint: "STALE" } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date("2026-12-07T00:00:32Z"));
+    const third = await GET(demoRequest());
+    expect(third.status).toBe(200);
+    const body = (await third.json()) as { candidate: { positionMint: string } };
+    expect(body.candidate.positionMint).toBe(WALKED.candidate.position.positionMint);
+    expect(walk).toHaveBeenCalledTimes(2);
+  });
 });
