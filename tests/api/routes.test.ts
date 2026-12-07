@@ -527,6 +527,19 @@ describe("RPC transport failures map to a typed 503, never a 500", () => {
     expect(body).toEqual({ error: "coingecko transport failure", status: 503 });
   });
 
+  it("maps a status-0 network failure to the typed 503 without any Retry-After", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(0, "network failure", null));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBeNull();
+    const body = (await response.json()) as { error: string; status: number };
+    expect(body).toEqual({ error: "coingecko transport failure", status: 0 });
+  });
+
+  it("rounds a sub-second provider Retry-After hint up to at least one second", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(429, "Too Many Requests", 250));
+    expect(response.headers.get("Retry-After")).toBe("1");
+  });
+
   it("leaves a non-transport CoinGecko 4xx (revoked key) at the 500 catch-all, not a retryable 503", async () => {
     const response = errorResponse(new CoinGeckoHttpError(401, "invalid key", null));
     expect(response.status).toBe(500);

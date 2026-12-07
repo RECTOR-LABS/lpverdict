@@ -3,8 +3,8 @@
  * API route uses. Handlers construct their pipeline dependencies through
  * `buildDeps` — so the `scenario` query parameter works in fixture mode
  * only — and every failure leaves the route as a transport problem with an
- * HTTP status: 4xx for bad requests, 503 for RPC transport failures, 500
- * for the rest.
+ * HTTP status: 4xx for bad requests, 503 for RPC and CoinGecko
+ * transport failures, 500 for the rest.
  */
 
 import { z } from "zod";
@@ -66,7 +66,10 @@ export async function parseJsonBody<S extends z.ZodType>(request: Request, schem
 
 /** Maps a route error to its transport status: HttpError verbatim, an
  * RpcRequestError as a typed 503 (structured body `{error, method, code}`,
- * `Retry-After: 2` on code −1 transport states only), everything else 500. */
+ * `Retry-After: 2` on code −1 transport states only), a CoinGeckoHttpError
+ * as a typed 503 for transport-class statuses only (0/408/429/≥500;
+ * `Retry-After` from the provider header when present, else "2" on 429
+ * windows only), everything else 500. */
 export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
     return Response.json(
