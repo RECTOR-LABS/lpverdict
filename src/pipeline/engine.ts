@@ -628,7 +628,11 @@ function discoveryRecord(
   ];
   return {
     ranked,
-    rejections: selection.rejections,
+    // §8.2 freeze: the receipt's trail is the frozen {poolAddress, reason}
+    // shape. The walk's richer trail (dead-read mints) stays at the API
+    // layer only — the minted hashes must cover exactly the bytes that
+    // persist, or replay re-derivation diverges from them.
+    rejections: selection.rejections.map(({ poolAddress, reason }) => ({ poolAddress, reason })),
     selected: {
       poolAddress: selection.candidate.pool.poolAddress,
       positionMint: selection.candidate.position.positionMint,

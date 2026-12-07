@@ -315,6 +315,38 @@ describe("receipt schema contract", () => {
     expect(VerdictReceiptSchema.shape.modelVersion.value).toBe("lpverdict-orca-clmm-v1");
   });
 
+  it("strips unknown trail fields from discovery.rejections so hash inputs equal persisted bytes", () => {
+    // Regression: a rich trail field (dead-read mints) present at mint time
+    // but stripped at persist made replay re-derive different hashes than
+    // the minted receipt — the integrity failure the frozen shape exists to
+    // prevent. The schema must strip at parse, and the minting seam must
+    // freeze before hashing.
+    const rich = {
+      ...validReceipt,
+      inputs: {
+        ...validReceipt.inputs,
+        discovery: {
+          ...validReceipt.inputs.discovery,
+          rejections: [
+            ...validReceipt.inputs.discovery.rejections,
+            {
+              poolAddress: "8Bg1mfEye8bbtL4madmYcSpjUzRSWS6ypNU8sg7nwRht",
+              reason: "position_reads_failed",
+              failedPositionMints: ["DeAdMiNt11111111111111111111111111111111111"],
+            },
+          ],
+        },
+      },
+    };
+    const parsed = parseVerdictReceipt(rich);
+    const last = parsed.inputs.discovery.rejections.at(-1);
+    expect(last).toEqual({
+      poolAddress: "8Bg1mfEye8bbtL4madmYcSpjUzRSWS6ypNU8sg7nwRht",
+      reason: "position_reads_failed",
+    });
+    expect("failedPositionMints" in (last ?? {})).toBe(false);
+  });
+
   it("discriminates all three response classes", () => {
     const receipt = parseVerdictResponse({ class: "receipt", receipt: validReceipt });
     expect(receipt.class).toBe("receipt");
