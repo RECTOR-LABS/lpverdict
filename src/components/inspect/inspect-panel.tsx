@@ -158,7 +158,7 @@ function InspectResult({ receipt }: { receipt: InspectReceipt }) {
   );
 }
 
-export function InspectPanel({ receipt }: { receipt: VerdictReceipt }) {
+export function InspectPanel({ receipt, scenario }: { receipt: VerdictReceipt; scenario?: string }) {
   const [state, setState] = useState<InspectState>({ phase: "idle" });
   const [now, setNow] = useState(() => Date.now());
 
@@ -207,7 +207,13 @@ export function InspectPanel({ receipt }: { receipt: VerdictReceipt }) {
     const loadingId = toast.loading("Inspecting: simulating the target action");
     let next: InspectState;
     try {
-      const response = await fetch("/api/inspect", {
+      // The scenario rides the query (the route's fixture-mode seam, the
+      // same one the verdict POST uses): the inspection's re-snapshot must
+      // read the run's world, not the root fixture world. Live mode has no
+      // scenario and ignores the parameter.
+      const url =
+        scenario === undefined ? "/api/inspect" : `/api/inspect?scenario=${encodeURIComponent(scenario)}`;
+      const response = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ snapshotId: receipt.snapshotId, action: receipt.inspectTarget }),
@@ -227,7 +233,7 @@ export function InspectPanel({ receipt }: { receipt: VerdictReceipt }) {
     else if (next.phase === "failure") toast.error(next.failure.code);
     else if (next.phase === "unavailable") toast.error("The inspection response was unusable");
     else toast.error("The inspection request could not be delivered");
-  }, [receipt]);
+  }, [receipt, scenario]);
 
   const spent =
     state.phase === "receipt" || state.phase === "rejected" || state.phase === "failure";

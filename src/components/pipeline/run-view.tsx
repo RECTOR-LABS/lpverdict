@@ -231,6 +231,7 @@ export function RunView({ snapshotId, demo = false, positionMint, scenario }: Ru
         // The run kind, not the URL: a fresh POST from the replay view's
         // input stage must render as a fresh run (banner off, re-run on).
         replay={lastRunRef.current?.kind === "replay"}
+        scenario={scenario}
         onRerun={(overrides) => {
           const base = lastRunRef.current?.body ?? {};
           void runPost({ ...base, ...(Object.keys(overrides).length === 0 ? {} : { overrides }) });

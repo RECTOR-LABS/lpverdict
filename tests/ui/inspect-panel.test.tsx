@@ -149,6 +149,22 @@ describe("inspection panel (SPEC-FE §6.3, §9)", () => {
     });
   });
 
+  it("carries the run's scenario as the query so a fixture-mode inspection re-reads the run's world", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(stubResponse(inspectExit));
+    render(<InspectPanel receipt={exitTargetReceipt} scenario="robust-rebalance" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspect EXIT" }));
+
+    expect(await screen.findByText("Program log: decrease_liquidity")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, request] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("/api/inspect?scenario=robust-rebalance");
+    expect(JSON.parse((request as RequestInit).body as string)).toEqual({
+      snapshotId: exitTargetReceipt.snapshotId,
+      action: "EXIT",
+    });
+  });
+
   it("renders empty tokenDeltas as the getFeeForMessage evidence note, never zeros", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(stubResponse({ ...inspectExit, tokenDeltas: [] }));
     render(<InspectPanel receipt={exitTargetReceipt} />);
