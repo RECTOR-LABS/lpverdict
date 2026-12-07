@@ -88,19 +88,31 @@ export function errorResponse(error: unknown): Response {
     );
   }
   // A CoinGecko transport failure is the same upstream-outage class as the
-  // RPC branch above (http 408/429/5xx after the client's own bounded
-  // retries, or a status-0 network failure): a typed 503, never the 500
-  // catch-all. The body is structured only (error name + HTTP status); the
+  // RPC branch above: http 408/429/5xx after the client's own bounded
+  // retries, or a status-0 network failure. Only those transport-class
+  // statuses map to the typed 503 — a 4xx like 401/403 is a config or
+  // contract defect (a revoked or under-scoped key), not a transient
+  // outage, and stays at the 500 catch-all so it cannot present as
+  // retryable. The body is structured only (error name + HTTP status); the
   // provider's body snippet is free text and never reaches the response.
-  // Retry-After honors the provider header when one arrived (retryAfterMs),
-  // otherwise the same 2 s floor.
+  // Retry-After honors the provider header when one arrived (retryAfterMs)
+  // and otherwise applies only to 429 windows, mirroring the RPC branch's
+  // transport-states-only gate.
   if (error instanceof CoinGeckoHttpError) {
-    const retryAfter =
-      error.retryAfterMs !== null ? String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))) : "2";
-    return Response.json(
-      { error: "coingecko transport failure", status: error.status },
-      { status: 503, headers: { "Retry-After": retryAfter } },
-    );
+    const transport =
+      error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+    if (transport) {
+      const retryAfter =
+        error.retryAfterMs !== null
+          ? String(Math.max(1, Math.ceil(error.retryAfterMs / 1000)))
+          : error.status === 429
+            ? "2"
+            : null;
+      return Response.json(
+        { error: "coingecko transport failure", status: error.status },
+        { status: 503, ...(retryAfter !== null ? { headers: { "Retry-After": retryAfter } } : {}) },
+      );
+    }
   }
   // An unexpected throw is an internal failure; its message never reaches
   // the response body (it may name env contracts or provider internals).

@@ -513,12 +513,25 @@ describe("RPC transport failures map to a typed 503, never a 500", () => {
     expect(body).toEqual({ error: "coingecko transport failure", status: 429 });
   });
 
-  it("maps a CoinGecko transport failure without a Retry-After hint to the 2 s floor", async () => {
-    const response = errorResponse(new CoinGeckoHttpError(0, "network failure", null));
+  it("maps a 429 without a Retry-After hint to the 2 s floor", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(429, "Too Many Requests", null));
     expect(response.status).toBe(503);
     expect(response.headers.get("Retry-After")).toBe("2");
+  });
+
+  it("maps a 5xx CoinGecko outage to the typed 503 without a fabricated Retry-After", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(503, "upstream outage", null));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBeNull();
     const body = (await response.json()) as { error: string; status: number };
-    expect(body).toEqual({ error: "coingecko transport failure", status: 0 });
+    expect(body).toEqual({ error: "coingecko transport failure", status: 503 });
+  });
+
+  it("leaves a non-transport CoinGecko 4xx (revoked key) at the 500 catch-all, not a retryable 503", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(401, "invalid key", null));
+    expect(response.status).toBe(500);
+    const body = (await response.json()) as { error: string };
+    expect(body).toEqual({ error: "internal_error" });
   });
 
   it("leaves non-RPC errors at the 500 catch-all", () => {
