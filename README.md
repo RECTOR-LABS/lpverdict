@@ -18,7 +18,8 @@ An unfavorable or uncertain result is reported as computed. WAIT is always evalu
 | Verdict: verdict slot, receipt hashes, projected net value. The fixture verdict here is `UNCERTAIN`, shown as computed: nothing is preselected, ever | ![Verdict](docs/design/shots/verdict-1280x800.png) |
 | Economics: current position economics with range state, principal, fees owed and token exposure | ![Economics](docs/design/shots/economics-1280x800.png) |
 | Designed typed failure: `INSUFFICIENT_HISTORY` with the measured value vs its threshold and the next step | ![Typed failure](docs/design/shots/failure-1280x800.png) |
-| Light theme (WCAG AA both modes) | ![Landing, light](docs/design/shots/landing-light-1280x800.png) |
+
+Light theme (WCAG AA both modes): [landing-light-1280x800.png](docs/design/shots/landing-light-1280x800.png).
 
 ## Status: built and verified
 
