@@ -1,14 +1,28 @@
 # LPVerdict
 
+![LPVerdict](public/brand/readme-badge.svg)
+
 **For an LP holding an Orca CLMM position: a reproducible WAIT / REBALANCE / REDUCE / EXIT verdict with all-in costs, baselines, uncertainty, and a receipt — not a planner, not a screener.**
 
 LPVerdict starts from a position an LP already holds — one Orca Whirlpool fixed-fee concentrated-liquidity position (CLMM position NFT) on Solana mainnet-beta — and answers the owner's actual recurring question: *do I wait, move this range, shrink it, or exit?* The answer is a deterministic, hash-linked verdict receipt computed after protocol-confirmed fees, emissions reward income modeled from onchain reward state and priced via CoinGecko, divergence loss against HODL and passive-LP baselines, out-of-range exposure, execution costs, inventory constraints, and model uncertainty are all included. It carries exactly one read-only inspection simulation and never moves funds: the default runtime has no private-key input, no signing function, and no broadcast path.
 
 An unfavorable or uncertain result is reported as computed. WAIT is always evaluated; it is never forced as the answer, and a data-coverage failure produces a typed failure or `UNCERTAIN` — never a recommendation, never WAIT.
 
-## Status: documentation baseline — no product code yet
+## Screenshots
 
-This repository currently contains the design-of-record specifications only. Implementation starts after design approval and the Day-1 external gates (provider schema and quota, data coverage, position-discovery capability, RPC tolerances) documented in [`docs/SPEC-BE.md`](docs/SPEC-BE.md) have passed.
+1280×800 captures of the production build running the deterministic fixture world (`LPVERDICT_FIXTURE_DIR`); every number on screen is a receipt field a replay can reproduce:
+
+| Screen | Capture |
+|---|---|
+| Landing: position NFT in → audited action verdict + receipt hash out; the demo candidate chip prints the position mint | ![Landing](docs/design/shots/landing-1280x800.png) |
+| Verdict: verdict slot, receipt hashes, projected net value. The fixture verdict here is `UNCERTAIN`, shown as computed: nothing is preselected, ever | ![Verdict](docs/design/shots/verdict-1280x800.png) |
+| Economics: current position economics with range state, principal, fees owed and token exposure | ![Economics](docs/design/shots/economics-1280x800.png) |
+| Designed typed failure: `INSUFFICIENT_HISTORY` with the measured value vs its threshold and the next step | ![Typed failure](docs/design/shots/failure-1280x800.png) |
+| Light theme (WCAG AA both modes) | ![Landing, light](docs/design/shots/landing-light-1280x800.png) |
+
+## Status: built and verified
+
+The implementation is complete: the verdict pipeline (discovery, snapshot, economics, arms, verdict), canonical-hash receipts with server-side replay re-derivation, the one-inspection simulation, evidence pages, designed typed-failure screens, the brand set, and the independent Orca SDK comparison harness (§10.2, CI-checked). `pnpm test`, `pnpm lint`, `pnpm typecheck` and `pnpm build` are green, and Playwright end-to-end plus WCAG AA sweeps run against the fixture-mode production build. Freshness statement, carried verbatim: all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered.
 
 | Document | Contents |
 |---|---|
@@ -109,7 +123,7 @@ The demo performs exactly **one** inspection on exactly **one** action on exactl
 
 ## Typed-failure legend
 
-A judge who sees any of these is looking at rigor, not breakage. Every failure is a typed, actionable state; none is ever converted into a fabricated verdict:
+Every state below has a designed screen in the app; the full taxonomy renders at the hosted [typed-failure legend](https://lpverdict.rectorspace.com/legend). A judge who sees any of these is looking at rigor, not breakage. Every failure is a typed, actionable state; none is ever converted into a fabricated verdict:
 
 | State | Meaning |
 |---|---|
@@ -145,15 +159,39 @@ Stated up front, because they are design decisions rather than gaps:
 
 ## Setup
 
-Implementation has not started; this section is completed with the first runnable build. The planned shape, fixed by [`docs/SPEC-BE.md`](docs/SPEC-BE.md):
+**Hosted demo first:** open <https://lpverdict.rectorspace.com>. The landing screen prints the deterministic demo position mint in the demo-candidate chip; one click loads it and the full path runs: pipeline → economics → verdict → one inspection → replay → evidence. No wallet, no signing: the app is read-only end to end.
 
-1. Clone the repository and install dependencies with the pinned package manager.
-2. Copy `.env.example` to `.env` and fill `COINGECKO_API_KEY` (CoinGecko Analyst key) and `SOLANA_RPC_URL` (a mainnet-beta HTTPS RPC endpoint matching `SOLANA_RPC_ALLOWLIST`). Both stay server-side; neither is ever committed.
-3. Run the development server and open the app; paste a position NFT mint or let the deterministic demo candidate load.
-4. Run the verification suites: known-answer mathematics, property tests, and the independent Orca SDK comparison.
+**Local run:**
 
-Replay mode runs offline against a stored normalized fixture only if the fixture's redistribution terms are verified and it is published; otherwise a local run requires operator-held provider access, and the limitation is stated rather than hidden.
+1. Clone the repository and install dependencies with the pinned package manager:
+
+   ```bash
+   pnpm install --frozen-lockfile
+   ```
+
+2. Copy `.env.example` to `.env` and fill `COINGECKO_API_KEY` (a CoinGecko key) and `SOLANA_RPC_URL` (a mainnet-beta HTTPS RPC endpoint whose origin is listed in `SOLANA_RPC_ALLOWLIST`). Both stay server-side; neither is ever committed. `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` point storage at Turso; unset them (or set `LOCAL_LIBSQL_FILE`) to run on a local file database.
+
+3. Run the development server and open the app:
+
+   ```bash
+   pnpm dev
+   ```
+
+   Paste a position NFT mint or click the deterministic demo candidate.
+
+4. Run the verification suites:
+
+   ```bash
+   pnpm test                 # unit, property and integration suites, incl. the §10.2 SDK comparison
+   pnpm test:e2e             # Playwright walkthrough + WCAG AA sweep on the fixture-mode build
+   pnpm lint && pnpm typecheck && pnpm build
+   ```
+
+**Deterministic runs, no provider access needed:** after `pnpm build`, `LPVERDICT_FIXTURE_DIR=$PWD/fixtures pnpm start` serves the app fully offline; `/run?scenario=robust-rebalance` runs the fixture world (scenarios: `robust-rebalance`, `uncertain`, `per-arm-infeasible`, `insufficient-history`, plus the bound `rejection-*`/`failure-*` screens). Scenario worlds pin their clock (2026-12-06T01:00Z), so receipts age past the 90-second freshness window against the wall clock by design: the UI then renders the honest expired state, and the e2e suite installs the scenario clock to exercise the in-window path.
+
+**Replay claim (ADR-9):** replaying a stored snapshot re-derives `evaluationHash`/`verdictHash` server-side from the stored normalized snapshot; it needs the operator's storage, not a provider key. Fully keyless offline replay is claimed only if the normalized fixture were published with verified redistribution terms; the fixture is unpublished (`config/fixture-terms.json`), so that limitation is disclosed rather than papered over.
 
 ## Documentation index
 
 - Implementation plan: [`docs/plans/2026-12-04-lpverdict-implementation-plan.md`](docs/plans/2026-12-04-lpverdict-implementation-plan.md)
+- Demo video shot list (≤3:00 storyboard script): [`docs/demo/shot-list.md`](docs/demo/shot-list.md)
