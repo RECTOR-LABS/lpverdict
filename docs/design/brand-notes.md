@@ -3,7 +3,12 @@
 The §1b logo set as authored by Task 59: **two candidate marks**, the wordmark,
 and the horizontal lockup — all hand-auditable SVG on a 24-unit grid,
 chrome-neutral monochrome ink (`currentColor`), no gradients, no third-party
-marks. Task 60 chooses between the candidates.
+marks.
+
+**Approved (Task 60):** RECTOR chose the **range-bracket** mark on
+2026-12-06 and approved the set as committed. The chosen mark ships as
+`lpverdict-mark.svg`; the gavel-scale candidate was retired (not shipped).
+Favicon/og-image (Tasks 61+) derive from `lpverdict-mark.svg` only.
 
 **16px legibility evidence:** `docs/design/brand-previews-16px.png` — every
 asset rendered from the committed files at 16px on both token grounds (pure
@@ -26,14 +31,14 @@ render honestly at that size as text (the §1b floor applies to the monogram).
   (blocks shift 2 units per 8-row band); the P counter is cut with
   `fill-rule="evenodd"`; the e carries the classic open bottom-right aperture;
   all other glyphs are rect unions.
-- **Range bracket** (`lpverdict-mark-range-bracket.svg`, candidate A): two
+- **Range bracket** (ships as `lpverdict-mark.svg`; candidate A): two
   vertical bounds (x 2–5 and 19–22, y 2–22) each with inward 2-unit ticks at
   top and bottom, framing a filled in-range core (x 9–15, y 9–15). The
   position-specific glyph: price bounds + the live in-range position.
-- **Gavel scale** (`lpverdict-mark-gavel-scale.svg`, candidate B): a scale of
-  justice reduced to straight-line strokes — beam (x 2–22, y 3–5), center post
-  (x 11–13), foot (x 6–18, y 19–21), two drops, two straight-edged hanging
-  pans. The verdict glyph.
+- **Gavel scale** (candidate B — **retired at the Task 60 approval**, not
+  shipped): a scale of justice reduced to straight-line strokes — beam
+  (x 2–22, y 3–5), center post (x 11–13), foot (x 6–18, y 19–21), two drops,
+  two straight-edged hanging pans. The verdict glyph.
 - **Lockup** (`lpverdict-lockup.svg`): range-bracket mark + wordmark on one
   24-unit band, 12 units (half a mark height) of clear space between. It
   previews candidate A because the mark must stand alone as the

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "../..");
 const BRAND = join(ROOT, "public/brand");
 
-const MARKS = ["lpverdict-mark-range-bracket.svg", "lpverdict-mark-gavel-scale.svg"];
+const MARKS = ["lpverdict-mark.svg"];
 const FILES = [...MARKS, "lpverdict-wordmark.svg", "lpverdict-lockup.svg"];
 
 function read(name: string): string {
@@ -138,13 +138,15 @@ describe("brand SVG assets (SPEC-UIUX §1b)", () => {
     }
   });
 
-  it("ships both candidate marks as distinct real renders (Task 60 chooses)", () => {
-    const [range, gavel] = MARKS.map((name) =>
-      [...parse(name).querySelectorAll("path")].map((p) => p.getAttribute("d")).join(" "),
-    );
-    expect(range.length, "range-bracket mark is empty").toBeGreaterThan(0);
-    expect(gavel.length, "gavel-scale mark is empty").toBeGreaterThan(0);
-    expect(range, "candidate marks must be distinct geometries").not.toBe(gavel);
+  it("ships the approved mark and no dead candidates (Task 60 approval)", () => {
+    const range = [...parse("lpverdict-mark.svg").querySelectorAll("path")]
+      .map((p) => p.getAttribute("d"))
+      .join(" ");
+    expect(range.length, "approved mark is empty").toBeGreaterThan(0);
+    expect(
+      existsSync(join(BRAND, "lpverdict-mark-gavel-scale.svg")),
+      "the unchosen candidate must not ship (no dead assets)",
+    ).toBe(false);
   });
 
   it("carries the lockup as mark + wordmark on one 24-unit band", () => {
