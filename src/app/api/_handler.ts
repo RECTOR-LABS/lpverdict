@@ -3,12 +3,14 @@
  * API route uses. Handlers construct their pipeline dependencies through
  * `buildDeps` — so the `scenario` query parameter works in fixture mode
  * only — and every failure leaves the route as a transport problem with an
- * HTTP status: 4xx for bad requests, 500 for the rest.
+ * HTTP status: 4xx for bad requests, 503 for RPC transport failures, 500
+ * for the rest.
  */
 
 import { z } from "zod";
 
 import { buildDeps, InvalidScenarioError, type Deps, type DepsOverrides } from "@/pipeline/deps";
+import { RpcRequestError } from "@/providers/rpc";
 
 /** A transport-level failure carrying its HTTP status (and optional machine-readable details). */
 export class HttpError extends Error {
@@ -61,12 +63,27 @@ export async function parseJsonBody<S extends z.ZodType>(request: Request, schem
   return result.data;
 }
 
-/** Maps a route error to its transport status: HttpError verbatim, everything else 500. */
+/** Maps a route error to its transport status: HttpError verbatim, an
+ * RpcRequestError as a typed 503 (structured body `{error, method, code}`,
+ * `Retry-After: 2` on code −1 transport states only), everything else 500. */
 export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
     return Response.json(
       error.details !== undefined ? { error: error.message, issues: error.details } : { error: error.message },
       { status: error.status },
+    );
+  }
+  // An RPC failure — exhausted bounded transport retries (http 408/429/5xx,
+  // network failures) or a provider JSON-RPC error — is an upstream outage,
+  // not an internal bug: a typed 503, never a 500. The body is structured
+  // only (method name, error code); provider-controlled free text never
+  // reaches the response body, same doctrine as the 500 catch-all below.
+  // Retry-After applies to transport states (code −1) only.
+  if (error instanceof RpcRequestError) {
+    const headers = error.code === -1 ? { "Retry-After": "2" } : undefined;
+    return Response.json(
+      { error: "rpc transport failure", method: error.method, code: error.code },
+      { status: 503, ...(headers !== undefined ? { headers } : {}) },
     );
   }
   // An unexpected throw is an internal failure; its message never reaches

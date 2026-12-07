@@ -12,13 +12,16 @@
  *      out-of-range states vs the SDK liquidity/token-amount utilities —
  *      within one raw base unit;
  *   2. tick/√price conversions (raw-ratio tick ↔ x64 sqrt, human prices)
- *      vs `@orca-so/whirlpools-core` — exact tick recovery, x64-unit and
- *      1e-12-relative bounds documented per row;
+ *      vs `@orca-so/whirlpools-core` — documented ±1-tick / x64-unit /
+ *      1e-12-relative bounds per row;
  *   3. current fee checkpoints/quotes vs the SDK fee quote — exact at the
  *      protocol boundary (`collectFeesQuote` is the function
  *      `harvestPosition` calls; no pool-volume approximation);
  *   4. close/decrease/exit/rebalance token deltas + fee quotes vs the SDK
- *      utilities and (fixture mode) the frozen authoring quotes;
+ *      utilities, the frozen authoring quotes (fixture mode), and the
+ *      inspection receipt's canonical simulation logs (`--inspect-receipt`
+ *      extends row 4 with §10.2's "and inspection simulation logs"
+ *      witness);
  *   5. whirlpools program ID + deployment verified against the pinned
  *      SDK/IDL (Task 3's boot assertion re-run, the SDK's default
  *      deployment, and the fixture's IDL decode);
@@ -30,6 +33,8 @@
  *
  * Modes: default runs on the synthesized Task 37 fixture
  * (`fixtures/sdk-comparison/position-fixture.json`) — offline, CI-checkable.
+ * `--inspect-receipt <path>` loads an inspection receipt (Task 38's
+ * InspectReceipt JSON) and adds the §10.2 row-4 simulation-log witness row.
  * `--live` runs the same rows on a live §5 snapshot of the demo position
  * (RECTOR-gated: real RPC + CoinGecko reads) and writes the result to
  * `evidence/submission/sdk-comparison-<date>.json`; it refuses to run with
@@ -37,7 +42,9 @@
  * fixtures instead of chain state.
  *
  * The SDK's instruction builders are never imported here and none of the
- * compared surfaces build, simulate or send instructions (SPEC-BE §11).
+ * compared surfaces build, simulate or send instructions (SPEC-BE §11). The
+ * receipt-log row consumes only `inspect`'s exported log parser and policy
+ * fraction (the parity seams), never its instruction path.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -91,6 +98,7 @@ import {
 import { classifyImportState, type DecodedPositionState } from "@/pipeline/classify";
 import { deterministicCandidate } from "@/pipeline/discovery";
 import { discoveryDeps } from "@/pipeline/engine";
+import { parseSimulateLogs, policyReduceFraction } from "@/pipeline/inspect";
 import { takeSnapshot, type NormalizedSnapshot } from "@/pipeline/snapshot";
 import {
   closeQuote,
@@ -102,6 +110,7 @@ import {
 import { assertWhirlpoolProgramId, PINNED_WHIRLPOOL_PROGRAM_ID } from "@/providers/program-id";
 import { RpcClient, type AccountData } from "@/providers/rpc";
 import { CoinGeckoClient } from "@/providers/coingecko";
+import { InspectReceiptSchema, type InspectReceipt } from "@/schema/receipt";
 
 /* ───────────────────────── fixture (Task 37's synthesized blob) ───────────────────────── */
 
@@ -428,6 +437,8 @@ interface SnapshotContext {
   snap: NormalizedSnapshot;
   /** Fixture mode only: the blob and its frozen authoring quotes. */
   fixture: SdkComparisonFixture | null;
+  /** When supplied: the inspection receipt feeding the §10.2 row-4 log witness. */
+  inspectReceipt?: InspectReceipt;
 }
 
 /* ───────────────────────── row builders ───────────────────────── */
@@ -822,6 +833,10 @@ function actionRows(ctx: SnapshotContext): ComparisonRow[] {
     rangePass = rangePass && frozenRangePass;
     rangeDetail.frozenLiquidity = frozenRange.liquidity;
     rangeDetail.frozenDeployedARaw = frozenRange.deployedARaw;
+    // Task 62 carry (T41 review): the frozen pass checks the B-side
+    // deployment, so its reference belongs in the detail too — a B-side
+    // range failure must log the B value the row was judged against.
+    rangeDetail.frozenDeployedBRaw = frozenRange.deployedBRaw;
     rangeDetail.frozenResidualARaw = frozenRange.residualARaw;
     rangeDetail.frozenResidualBRaw = frozenRange.residualBRaw;
     rangeDetail.frozenRangeMatches = frozenRangePass;
@@ -837,15 +852,102 @@ function actionRows(ctx: SnapshotContext): ComparisonRow[] {
   return [closeRow, decreaseRow, exitRow, rangeRow];
 }
 
+/**
+ * §10.2 row 4's "and inspection simulation logs": the inspection receipt's
+ * canonical TOKEN_DELTA/FEE_LAMPORTS lines are a third, independent witness
+ * beside the kernel/adapter quotes and the re-derived SDK utilities. The
+ * receipt's action fixes the fraction (REDUCE at the policy fraction,
+ * EXIT/REBALANCE as the full move-out, exactly what inspect simulates);
+ * parsed delta lines on the pool's two mints must agree with the
+ * SDK-decreased principal plus owed fees within one raw base unit (the
+ * receipt pipeline's own contradiction rule); lines on other mints (reward
+ * tokens) sit outside this row's expected set; absent delta lines are
+ * consistent absence (plain program logs carry no amounts); the receipt's
+ * tokenDeltas field must be exactly the parsed lines; and a fee line, when
+ * present, must equal the receipt's booked fee exactly. An absent fee line
+ * is the same honest absence, never a failure: the receipt pipeline books
+ * the fee from getFeeForMessage when the logs carry no line and refuses a
+ * fabricated zero outright (the T38 log-grammar ruling of record), so the
+ * witness never invents a failure mode for absent lines.
+ */
+function inspectLogRows(ctx: SnapshotContext): ComparisonRow[] {
+  const receipt = ctx.inspectReceipt;
+  if (receipt === undefined) return [];
+  const { snap } = ctx;
+  const parsed = parseSimulateLogs(receipt.logs);
+  const fraction = receipt.action === "REDUCE" ? policyReduceFraction(snap) : 1;
+  const facades = independentFacades(snap);
+  const liquidityDelta =
+    (BigInt(snap.position.liquidityL) * BigInt(Math.round(fraction * 100))) / BigInt(100);
+  const decrease = coreDecrease(
+    liquidityDelta,
+    0,
+    BigInt(snap.pool.sqrtPriceX64),
+    snap.position.lowerTick,
+    snap.position.upperTick,
+  );
+  const fees = coreCollectFees(facades.whirlpool, facades.position, facades.lower, facades.upper);
+  const expected = [
+    { mint: snap.pool.mints.a.address, raw: decrease.tokenEstA + fees.feeOwedA },
+    { mint: snap.pool.mints.b.address, raw: decrease.tokenEstB + fees.feeOwedB },
+  ];
+
+  const receiptFieldMatchesLogs =
+    JSON.stringify(receipt.tokenDeltas) === JSON.stringify(parsed.tokenDeltas);
+  let linesAgree = true;
+  const absent: string[] = [];
+  let comparedMintLines = 0;
+  for (const side of expected) {
+    const line = parsed.tokenDeltas.find((delta) => delta.mint === side.mint);
+    if (line === undefined) {
+      absent.push(side.mint);
+      continue;
+    }
+    comparedMintLines += 1;
+    if (absoluteDiff(BigInt(line.deltaRaw), side.raw) > ONE_RAW_UNIT) linesAgree = false;
+  }
+  const feeAgrees =
+    parsed.feeLamports === null || BigInt(parsed.feeLamports) === BigInt(receipt.feeLamports);
+  const pass = receiptFieldMatchesLogs && linesAgree && feeAgrees;
+  return [
+    row(
+      "action-quotes-vs-inspection-logs",
+      "the inspection receipt's canonical TOKEN_DELTA/FEE_LAMPORTS simulation lines vs the SDK-quoted action",
+      "one raw base unit per parsed delta line; fee line, when present, exact vs the receipt's booked fee",
+      pass,
+      {
+        receiptSnapshotId: receipt.snapshotId,
+        receiptAction: receipt.action,
+        receiptFraction: fraction,
+        expectedDeltaARaw: expected[0].raw.toString(),
+        expectedDeltaBRaw: expected[1].raw.toString(),
+        parsedDeltaLineCount: parsed.tokenDeltas.length,
+        receiptDeltaCount: receipt.tokenDeltas.length,
+        comparedMintLines,
+        absentDeltaMints: absent.join(","),
+        otherMintLines: parsed.tokenDeltas.length - comparedMintLines,
+        receiptFieldMatchesLogs,
+        feeLineLamports: parsed.feeLamports,
+        receiptFeeLamports: receipt.feeLamports,
+        consistentAbsence: absent.length === expected.length,
+      },
+    ),
+  ];
+}
+
 /** §10.2 row 5: program ID + deployment verified against the pinned SDK/IDL. */
 function programRow(ctx: SnapshotContext): ComparisonRow {
   const { snap, fixture } = ctx;
   let bootAssertion = true;
+  // Task 62 carry (T41 review): a submission-evidence harness keeps the
+  // assertion's "why" — the detail carries null on pass, the message on failure.
+  let bootAssertionError: string | null = null;
   try {
     // Task 3's boot assertion, re-run by the harness (§10.2 "Task 3's assertion re-run").
     assertWhirlpoolProgramId();
-  } catch {
+  } catch (error) {
     bootAssertion = false;
+    bootAssertionError = error instanceof Error ? error.message : String(error);
   }
   // The SDK's DEFAULT deployment is environment-dependent (devnet until
   // setRpc points elsewhere); the mainnet deployment record is the
@@ -867,6 +969,7 @@ function programRow(ctx: SnapshotContext): ComparisonRow {
       sdkDefaultDeploymentProgramId: DEFAULT_WHIRLPOOL_DEPLOYMENT.programId,
       fixtureProgramId: fixture === null ? null : fixture.meta.programId,
       bootAssertionPassed: bootAssertion,
+      bootAssertionError,
     },
   );
 }
@@ -1135,14 +1238,23 @@ function adaptiveRow(ctx: SnapshotContext): ComparisonRow {
 /** Runs every §10.2 row against an arbitrary normalized snapshot (fixture or live). */
 export async function compareSnapshot(
   snap: NormalizedSnapshot,
-  options: { fixture?: SdkComparisonFixture | null; generatedAtUtc?: string } = {},
+  options: {
+    fixture?: SdkComparisonFixture | null;
+    generatedAtUtc?: string;
+    inspectReceipt?: InspectReceipt;
+  } = {},
 ): Promise<ComparisonReport> {
-  const ctx: SnapshotContext = { snap, fixture: options.fixture ?? null };
+  const ctx: SnapshotContext = {
+    snap,
+    fixture: options.fixture ?? null,
+    inspectReceipt: options.inspectReceipt,
+  };
   const rows: ComparisonRow[] = [];
   rows.push(...amountRows(ctx));
   rows.push(...conversionRows(ctx));
   rows.push(...feeRows(ctx));
   rows.push(...actionRows(ctx));
+  rows.push(...inspectLogRows(ctx));
   rows.push(programRow(ctx));
   rows.push(...decodeRows(ctx));
   rows.push(...(await untrustedBytesRows(ctx)));
@@ -1160,8 +1272,9 @@ export async function compareSnapshot(
 export async function compareFixture(
   fixture: SdkComparisonFixture = loadFixture(),
   generatedAtUtc?: string,
+  inspectReceipt?: InspectReceipt,
 ): Promise<ComparisonReport> {
-  return compareSnapshot(fixtureSnapshot(fixture), { fixture, generatedAtUtc });
+  return compareSnapshot(fixtureSnapshot(fixture), { fixture, generatedAtUtc, inspectReceipt });
 }
 
 /* ───────────────────────── live mode (RECTOR-gated) ───────────────────────── */
@@ -1247,13 +1360,19 @@ export async function main(argv: string[]): Promise<number> {
   const live = argv.includes("--live");
   const asJson = argv.includes("--json");
   const positionMint = cliArgValue(argv, "--position");
+  const inspectReceiptPath = cliArgValue(argv, "--inspect-receipt");
   let report: ComparisonReport;
   try {
+    const inspectReceipt =
+      inspectReceiptPath === null
+        ? undefined
+        : InspectReceiptSchema.parse(JSON.parse(readFileSync(inspectReceiptPath, "utf8")));
     report = live
       ? await compareSnapshot(await liveSnapshot(positionMint), {
           generatedAtUtc: new Date().toISOString(),
+          inspectReceipt,
         })
-      : await compareFixture(loadFixture());
+      : await compareFixture(loadFixture(), undefined, inspectReceipt);
   } catch (error) {
     console.error(
       `sdk-comparison failed: ${error instanceof Error ? error.message : String(error)}`,

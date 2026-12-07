@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="LPVerdict">
+  <title>LPVerdict: range bracket on the terminal ground</title>
+  <style>
+    .ground { fill: #000000; }
+    .ink { fill: #fafafa; }
+    @media (prefers-color-scheme: light) {
+      .ground { fill: #fafafa; }
+      .ink { fill: #0a0a0a; }
+    }
+  </style>
+  <rect class="ground" width="24" height="24" rx="3"/>
+  <g transform="translate(0,0) scale(1)"><path class="ink" d="M2,2h3v20h-3Z M5,2h2v3h-2Z M5,19h2v3h-2Z M19,2h3v20h-3Z M17,2h2v3h-2Z M17,19h2v3h-2Z M9,9h6v6h-6Z"/></g>
+</svg>

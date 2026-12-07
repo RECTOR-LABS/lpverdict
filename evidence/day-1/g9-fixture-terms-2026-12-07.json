@@ -1,0 +1,12 @@
+{
+  "gate": "g9-fixture-terms",
+  "runAtUtc": "2026-12-07T01:55:47.935Z",
+  "verdict": "pass",
+  "passCriterion": "config/fixture-terms.json written from the ADR-9 docs-default ruling of record: fixtures unpublished, keyless replay not claimed, keyless-replay limitation disclosed",
+  "measured": "config/fixture-terms.json = {\"fixturePublished\":false,\"keylessReplayClaimed\":false,\"limitationDisclosed\":true} — fixture unpublished with the keyless-replay limitation disclosed (README disclosure lands with Task 62); publication after verified terms would be a RECTOR plan amendment and has not been ruled",
+  "failAction": "STOP: the fixture-terms record is missing or disagrees with the ADR-9 ruling — Task 62's README claims and Task 63's pre-flip scan cannot proceed until the ruling is recorded",
+  "inputs": [
+    "RECTOR rulings bundle of record 2026-12-06: (c) G9/ADR-9 fixture terms — unpublished with the keyless-replay limitation disclosed",
+    "ADR-9: raw CoinGecko responses are never published"
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="LPVerdict mark — range bracket">
+  <title>LPVerdict — range bracket (candidate A)</title>
+  <!-- Candidate A: CLMM range bracket — two vertical bounds with inward ticks framing a filled in-range core. 24-unit grid, integer geometry, ink inherits currentColor. -->
+  <g fill="currentColor">
+    <path d="M2,2h3v20h-3Z M5,2h2v3h-2Z M5,19h2v3h-2Z M19,2h3v20h-3Z M17,2h2v3h-2Z M17,19h2v3h-2Z M9,9h6v6h-6Z"/>
+  </g>
+</svg>

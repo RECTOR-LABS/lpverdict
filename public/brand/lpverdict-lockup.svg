@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 136 24" width="272" height="48" role="img" aria-label="LPVerdict">
+  <title>LPVerdict horizontal lockup</title>
+  <!-- Horizontal lockup: range-bracket mark + wordmark on one 24-unit band, 12 units (half a mark height) of clear space between. Ink inherits currentColor. Task 60 may swap the mark glyph when the candidate is chosen. -->
+  <g fill="currentColor">
+    <!-- mark: range bracket, x 0–24 -->
+    <path d="M2,2h3v20h-3Z M5,2h2v3h-2Z M5,19h2v3h-2Z M19,2h3v20h-3Z M17,2h2v3h-2Z M17,19h2v3h-2Z M9,9h6v6h-6Z"/>
+    <!-- wordmark: LPVerdict, x 36–136 -->
+    <g transform="translate(36,0)">
+      <path d="M0,0h3v21h7v3h-10Z M24,0h4v8h-4Z M34,0h4v8h-4Z M26,8h4v8h-4Z M32,8h4v8h-4Z M28,16h6v8h-6Z M39,9h12v3h-12Z M39,9h3v15h-3Z M48,9h3v6h-3Z M39,15h12v3h-12Z M39,21h9v3h-9Z M52,9h3v15h-3Z M52,9h9v3h-9Z M58,9h3v6h-3Z M62,9h3v15h-3Z M62,9h12v3h-12Z M71,0h3v24h-3Z M62,21h12v3h-12Z M75,9h3v15h-3Z M75,3h3v3h-3Z M79,9h12v3h-12Z M79,21h12v3h-12Z M79,9h3v15h-3Z M94,3h3v21h-3Z M92,9h8v3h-8Z"/>
+      <path fill-rule="evenodd" d="M11,0h12v15h-9v9h-3Z M14,3h6v9h-6Z"/>
+    </g>
+  </g>
+</svg>

@@ -158,11 +158,14 @@ export function PipelineView({
   replay,
   onRerun,
   onReset,
+  scenario,
 }: {
   state: SettledState;
   replay: boolean;
   onRerun: (overrides: RunOverrides) => void;
   onReset: () => void;
+  /** The run's fixture scenario, so the one-inspect POST re-reads the run's world. */
+  scenario?: string;
 }) {
   // "Open evidence" (palette-only) is a receipt-level action: it belongs to
   // the settled run, so it registers only while a receipt is on screen.
@@ -210,7 +213,7 @@ export function PipelineView({
       {/* The inspection card: physically separate from, and fenced against,
           the verdict surface (SPEC-UIUX screen 8). The request-EXIT flow
           mounts beneath it — flag-unset builds render nothing there. */}
-      <InspectPanel receipt={receipt} />
+      <InspectPanel receipt={receipt} scenario={scenario} />
       <RequestExit snapshotId={receipt.snapshotId} verdictHash={receipt.verdictHash} />
       {/* A replay has no input of its own to re-post; re-runs start from /run. */}
       {replay ? null : <ReRunControls onRerun={onRerun} />}
