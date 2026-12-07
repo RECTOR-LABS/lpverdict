@@ -20,6 +20,7 @@ import { GET as evidenceGet } from "@/app/api/evidence/[snapshotId]/route";
 import { GET as demoCandidateGet } from "@/app/api/demo-candidate/route";
 import { errorResponse } from "@/app/api/_handler";
 import { RpcRequestError } from "@/providers/rpc";
+import { CoinGeckoHttpError } from "@/providers/coingecko";
 import { POST as requestExitPost } from "@/app/api/request-exit/route";
 
 /* ───────────────── deterministic literals (byte-tagged, never signed) ───────────────── */
@@ -502,6 +503,22 @@ describe("RPC transport failures map to a typed 503, never a 500", () => {
     expect(response.headers.get("Retry-After")).toBeNull();
     const body = (await response.json()) as { method: string; code: number };
     expect(body).toEqual({ error: "rpc transport failure", method: "getAccountInfo", code: -32000 });
+  });
+
+  it("maps a CoinGecko transport failure to the same typed 503, honoring the provider Retry-After", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(429, "Too Many Requests", 5000));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("5");
+    const body = (await response.json()) as { error: string; status: number };
+    expect(body).toEqual({ error: "coingecko transport failure", status: 429 });
+  });
+
+  it("maps a CoinGecko transport failure without a Retry-After hint to the 2 s floor", async () => {
+    const response = errorResponse(new CoinGeckoHttpError(0, "network failure", null));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("2");
+    const body = (await response.json()) as { error: string; status: number };
+    expect(body).toEqual({ error: "coingecko transport failure", status: 0 });
   });
 
   it("leaves non-RPC errors at the 500 catch-all", () => {
