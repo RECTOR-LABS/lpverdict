@@ -171,7 +171,15 @@ Stated up front, because they are design decisions rather than gaps:
 
 2. Copy `.env.example` to `.env` and fill `COINGECKO_API_KEY` (a CoinGecko key) and `SOLANA_RPC_URL` (a mainnet-beta HTTPS RPC endpoint whose origin is listed in `SOLANA_RPC_ALLOWLIST`). Both stay server-side; neither is ever committed. `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` point storage at Turso; unset them (or set `LOCAL_LIBSQL_FILE`) to run on a local file database.
 
-3. Run the development server and open the app:
+3. Apply the storage migrations to whatever store the env resolves (local file or Turso):
+
+   ```bash
+   npx tsx scripts/storage/migrate.ts
+   ```
+
+   The server never migrates on boot; an unmigrated store fails the first verdict run.
+
+4. Run the development server and open the app:
 
    ```bash
    pnpm dev
@@ -179,7 +187,7 @@ Stated up front, because they are design decisions rather than gaps:
 
    Paste a position NFT mint or click the deterministic demo candidate.
 
-4. Run the verification suites:
+5. Run the verification suites:
 
    ```bash
    pnpm test                 # unit, property and integration suites, incl. the §10.2 SDK comparison
@@ -187,7 +195,7 @@ Stated up front, because they are design decisions rather than gaps:
    pnpm lint && pnpm typecheck && pnpm build
    ```
 
-**Deterministic runs, no provider access needed:** after `pnpm build`, `LPVERDICT_FIXTURE_DIR=$PWD/fixtures pnpm start` serves the app fully offline; `/run?scenario=robust-rebalance` runs the fixture world (scenarios: `robust-rebalance`, `uncertain`, `per-arm-infeasible`, `insufficient-history`, plus the bound `rejection-*`/`failure-*` screens). Scenario worlds pin their clock (2026-12-06T01:00Z), so receipts age past the 90-second freshness window against the wall clock by design: the UI then renders the honest expired state, and the e2e suite installs the scenario clock to exercise the in-window path.
+**Deterministic runs, no provider access needed:** after `pnpm build`, migrate the local store (`LOCAL_LIBSQL_FILE=./local/dev.db npx tsx scripts/storage/migrate.ts`), then `LPVERDICT_FIXTURE_DIR=$PWD/fixtures pnpm start` serves the app fully offline; `/run?scenario=robust-rebalance` runs the fixture world (scenarios: `robust-rebalance`, `uncertain`, `per-arm-infeasible`, `insufficient-history`, plus the bound `rejection-*`/`failure-*` screens). Scenario worlds pin their clock (2026-12-06T01:00Z), so receipts age past the 90-second freshness window against the wall clock by design: the UI then renders the honest expired state, and the e2e suite installs the scenario clock to exercise the in-window path.
 
 **Replay claim (ADR-9):** replaying a stored snapshot re-derives `evaluationHash`/`verdictHash` server-side from the stored normalized snapshot; it needs the operator's storage, not a provider key. Fully keyless offline replay is claimed only if the normalized fixture were published with verified redistribution terms; the fixture is unpublished (`config/fixture-terms.json`), so that limitation is disclosed rather than papered over.
 
