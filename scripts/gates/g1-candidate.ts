@@ -22,7 +22,7 @@ import { decodeWhirlpool, type Whirlpool } from "@orca-so/whirlpools-client";
 
 import { addDec, divDec, type Dec } from "../../src/econ/units";
 import { loadPolicy } from "../../src/econ/policy";
-import { parseMintAccount } from "../../src/pipeline/import";
+import { parseMintAccount, unsupportedOf } from "../../src/pipeline/import";
 import {
   deterministicCandidate,
   rankPools,
@@ -200,6 +200,8 @@ interface PreparedPool {
   vaultHeldMints: Set<string>;
   /** Mint → transferable (no `NonTransferable` Token-2022 extension). */
   transferable: Map<string, boolean>;
+  /** Mint → extensions the import classifier rejects (NonTransferable excluded). */
+  unsupported: Map<string, string[]>;
   /** Mints whose account was unreadable: excluded conservatively, counted. */
   unreadableMints: number;
 }
@@ -241,6 +243,7 @@ async function preparePool(
     mints: [],
     vaultHeldMints: new Set(),
     transferable: new Map(),
+    unsupported: new Map(),
     unreadableMints: 0,
   };
 }
@@ -296,10 +299,12 @@ async function loadPositions(rpc: RpcClient, prepared: PreparedPool): Promise<st
         // A mint account missing while positions reference it is pathological:
         // exclude the position conservatively, count it, never invent state.
         prepared.transferable.set(mint, false);
+        prepared.unsupported.set(mint, ["unreadable_mint"]);
         prepared.unreadableMints += 1;
         continue;
       }
       if (account.owner === TOKEN_2022_PROGRAM_ID) token2022Mints.push(mint);
+      prepared.unsupported.set(mint, unsupportedOf(parseMintAccount(account.data)).filter((name) => name !== "NonTransferable"));
       prepared.transferable.set(mint, !parseMintAccount(account.data).extensions.includes("NonTransferable"));
     }
   }
@@ -450,6 +455,7 @@ export async function runCandidateDiscovery(
         inRange,
         vaultOwned: context.vaultHeldMints.has(positionMint),
         transferable: context.transferable.get(positionMint) ?? false,
+        unsupportedExtensions: context.unsupported.get(positionMint) ?? [],
       };
     },
   };

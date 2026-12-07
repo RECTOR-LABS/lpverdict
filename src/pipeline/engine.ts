@@ -65,7 +65,7 @@ import {
   type VerdictPolicyInput,
 } from "@/econ/verdict";
 import { deterministicCandidate, type CandidateSelection, type DiscoveryDeps, type DiscoveredPosition, type PoolRanking } from "@/pipeline/discovery";
-import { importPosition, parseMintAccount, parseTokenAccount, REBALANCE_COMPUTE_UNIT_BUDGET, type FeePayerPreflight } from "@/pipeline/import";
+import { importPosition, parseMintAccount, parseTokenAccount, REBALANCE_COMPUTE_UNIT_BUDGET, unsupportedOf, type FeePayerPreflight } from "@/pipeline/import";
 import { loadMarketData, type MarketData } from "@/pipeline/market";
 import {
   buildArmEconomics,
@@ -593,7 +593,12 @@ export function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => str
       const inRange =
         decodedPool.tickCurrentIndex >= position.tickLowerIndex &&
         decodedPool.tickCurrentIndex <= position.tickUpperIndex;
-      const transferable = !parseMintAccount(mintData.data).extensions.includes("NonTransferable");
+      const mintParsed = parseMintAccount(mintData.data);
+      const transferable = !mintParsed.extensions.includes("NonTransferable");
+      // The import classifier rejects mints carrying extensions outside the
+      // supported registry (NonTransferable has its own screen) — screening
+      // here keeps the walk's selection coherent with what a run can import.
+      const unsupportedExtensions = unsupportedOf(mintParsed).filter((name) => name !== "NonTransferable");
       const vaultHeld = (
         await Promise.all([
           rpc.getTokenAccountsByOwner(decodedPool.tokenVaultA, positionMint),
@@ -608,6 +613,7 @@ export function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => str
         inRange,
         vaultOwned: vaultHeld,
         transferable,
+        unsupportedExtensions,
       };
     },
   };

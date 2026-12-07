@@ -46,6 +46,8 @@ export interface DiscoveredPosition {
   /** The position NFT sits in a pool vault or program-controlled account. */
   vaultOwned: boolean;
   transferable: boolean;
+  /** Mint extensions the import classifier rejects (NonTransferable excluded — it has its own screen). */
+  unsupportedExtensions: string[];
 }
 
 /** One ranked pool: eligibility flags plus any class-(i) pool-level reason. */
@@ -143,6 +145,7 @@ export function rankPools(pools: PoolRanking[]): PoolRanking[] {
 const POSITION_SCREENS: { reason: string; failed(position: DiscoveredPosition): boolean }[] = [
   { reason: "vault_owned", failed: (p) => p.vaultOwned },
   { reason: "non_transferable", failed: (p) => !p.transferable },
+  { reason: "unsupported_token_extension", failed: (p) => p.unsupportedExtensions.length > 0 },
   { reason: "out_of_range", failed: (p) => !p.inRange },
   { reason: "below_min_active_share", failed: (p) => cmpDec(p.activeShare, String(loadPolicy().minDiscoveryActiveShare)) <= 0 },
 ];

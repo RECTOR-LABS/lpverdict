@@ -38,6 +38,7 @@ function position(overrides: Partial<DiscoveredPosition> = {}): DiscoveredPositi
     inRange: true,
     vaultOwned: false,
     transferable: true,
+    unsupportedExtensions: [],
     ...overrides,
   };
 }
@@ -253,6 +254,26 @@ describe("deterministicCandidate — SPEC-BE §2.4/§2.5", () => {
       failure: { code: "DISCOVERY_UNSUPPORTED" },
       rejections: [{ poolAddress: POOL_A, reason: "below_min_active_share" }],
     });
+  });
+
+  it("screens a position whose mint carries an unsupported extension", async () => {
+    const extended = position({ positionMint: MINT_HIGH, unsupportedExtensions: ["TransferFeeAmount"] });
+    const passing = position({ positionMint: MINT_LOW });
+    const deps = fakeDeps(
+      [pool({ poolAddress: POOL_A, volume7dB: "2000" }), pool({ poolAddress: POOL_B, volume7dB: "1000" })],
+      { [POOL_A]: [MINT_HIGH], [POOL_B]: [MINT_LOW] },
+      { [MINT_HIGH]: extended, [MINT_LOW]: passing },
+    );
+
+    const selection = await deterministicCandidate(deps);
+
+    expect(selection.ok).toBe(true);
+    if (selection.ok) {
+      expect(selection.candidate.pool.poolAddress).toBe(POOL_B);
+      expect(selection.rejections).toEqual([
+        { poolAddress: POOL_A, reason: "unsupported_token_extension" },
+      ]);
+    }
   });
 
   it("returns DISCOVERY_UNSUPPORTED with the full rejection trail when everything fails", async () => {
