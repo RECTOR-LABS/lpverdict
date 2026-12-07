@@ -44,6 +44,7 @@ import {
   type Whirlpool,
 } from "@orca-so/whirlpools-client";
 
+import { rpcMaxConcurrency } from "../../src/pipeline/deps";
 import { RpcClient, RpcRequestError, type WhirlpoolPositionSummary } from "../../src/providers/rpc";
 import { PINNED_WHIRLPOOL_PROGRAM_ID } from "../../src/providers/program-id";
 import type { GateEvidence } from "../../src/schema/gate";
@@ -568,7 +569,7 @@ async function verifyDiscovery(rpc: RpcClient): Promise<GateEvidence> {
 }
 
 async function discoverAndRecord(): Promise<GateEvidence> {
-  const rpc = RpcClient.fromEnv();
+  const rpc = RpcClient.fromEnv({ maxConcurrency: rpcMaxConcurrency() });
   // The pool-scale filtered read can trip the provider's rate limit; retry
   // transient transport states only, backoff between attempts, rethrow
   // otherwise (the G1 recipe).

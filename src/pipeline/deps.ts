@@ -43,6 +43,18 @@ export class InvalidScenarioError extends Error {
   }
 }
 
+/**
+ * Optional RPC transport-hygiene cap (`RPC_MAX_CONCURRENCY`, positive
+ * integer), read here at the composition seam like the other env inputs.
+ * Unset or invalid → undefined, i.e. the RPC client gates nothing.
+ */
+export function rpcMaxConcurrency(): number | undefined {
+  const raw = process.env.RPC_MAX_CONCURRENCY;
+  if (raw === undefined || raw === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
 export interface Deps {
   cg: CoinGeckoClient;
   rpc: RpcClient;
@@ -182,7 +194,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       if (bound !== null) {
         return {
           cg: new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir: fixtureRoot }),
-          rpc: RpcClient.fromEnv({ fixtureDir: fixtureRoot }),
+          rpc: RpcClient.fromEnv({ fixtureDir: fixtureRoot, maxConcurrency: rpcMaxConcurrency() }),
           store: overrides.store ?? createStore(),
           fixtureScenario: scenario,
           fixtureResponse: bound,
@@ -198,7 +210,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       throw new InvalidScenarioError(scenario);
     }
     const cg = new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir });
-    const rpc = RpcClient.fromEnv({ fixtureDir });
+    const rpc = RpcClient.fromEnv({ fixtureDir, maxConcurrency: rpcMaxConcurrency() });
     const nowUtc = overrides.nowUtc ?? fixtureRunClock(readScenarioClock(fixtureDir));
     return {
       cg,
@@ -214,7 +226,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
   void scenarioParam;
   return {
     cg: new CoinGeckoClient({ apiKey: requiredEnv("COINGECKO_API_KEY") }),
-    rpc: RpcClient.fromEnv(),
+    rpc: RpcClient.fromEnv({ maxConcurrency: rpcMaxConcurrency() }),
     store: overrides.store ?? createStore(),
     fixtureScenario: null,
     fixtureResponse: null,

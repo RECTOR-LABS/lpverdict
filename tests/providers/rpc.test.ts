@@ -751,3 +751,74 @@ describe("RpcClient fixture mode", () => {
     await expect(RpcClient.fromEnv().getSlotFinalized()).rejects.toThrow(/no rpc fixture manifests/);
   });
 });
+
+describe("RpcClient maxConcurrency gate", () => {
+  beforeEach(() => {
+    vi.stubEnv("LPVERDICT_FIXTURE_DIR", "");
+  });
+
+  const client = (fetchMock: unknown, maxConcurrency?: number) =>
+    new RpcClient(ALLOWED, [ALLOWED], {
+      fetchImpl: fetchMock as typeof fetch,
+      maxConcurrency,
+    });
+
+  /** Counting fetch stub: tracks peak in-flight sends while delaying 5ms. */
+  function countingFetch(): { fetchMock: Mock; peak: () => number } {
+    let inFlight = 0;
+    let peakSeen = 0;
+    const fetchMock = vi.fn(async () => {
+      inFlight++;
+      peakSeen = Math.max(peakSeen, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight--;
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: 1 });
+    });
+    return { fetchMock, peak: () => peakSeen };
+  }
+
+  it("does not gate when maxConcurrency is unset", async () => {
+    const { fetchMock, peak } = countingFetch();
+    const gated = client(fetchMock);
+    await Promise.all(Array.from({ length: 20 }, () => gated.getSlotFinalized()));
+    expect(fetchMock).toHaveBeenCalledTimes(20);
+    expect(peak()).toBe(20);
+  });
+
+  it("caps in-flight sends at the limit while concurrent calls run", async () => {
+    const { fetchMock, peak } = countingFetch();
+    const gated = client(fetchMock, 3);
+    await Promise.all(Array.from({ length: 20 }, () => gated.getSlotFinalized()));
+    expect(fetchMock).toHaveBeenCalledTimes(20);
+    expect(peak()).toBe(3);
+  });
+
+  it("releases the slot when a fetch fails, so the retry re-acquires", async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async () => {
+      calls++;
+      if (calls === 1) throw new Error("boom");
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: 2 });
+    });
+    // Cap 1: if the failing send leaked its slot, the transport retry would
+    // deadlock waiting to acquire instead of answering.
+    const gated = new RpcClient(ALLOWED, [ALLOWED], {
+      fetchImpl: fetchMock as typeof fetch,
+      maxConcurrency: 1,
+      transportRetryBackoffMs: [0, 0],
+    });
+    await expect(gated.getSlotFinalized()).resolves.toBe(2);
+    expect(calls).toBe(2);
+  });
+
+  it("treats invalid values (0, -1, non-integer) as unset", async () => {
+    const { fetchMock, peak } = countingFetch();
+    for (const invalid of [0, -1, 1.5, Number.NaN]) {
+      const gated = client(fetchMock, invalid);
+      await Promise.all(Array.from({ length: 10 }, () => gated.getSlotFinalized()));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(40);
+    expect(peak()).toBe(10);
+  });
+});
+

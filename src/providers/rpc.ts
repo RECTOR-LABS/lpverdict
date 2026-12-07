@@ -142,6 +142,41 @@ export interface RpcClientOptions {
   fixtureDir?: string;
   /** Test seam: transport-retry backoff (http 408/429/5xx), one entry per retry. */
   transportRetryBackoffMs?: number[];
+  /**
+   * Optional transport-hygiene cap on in-flight HTTP sends (FIFO, first-come
+   * first-served). Unset, zero, negative or non-integer → no gating at all.
+   * Each retry attempt takes its own slot; backoff delays wait outside it.
+   */
+  maxConcurrency?: number;
+}
+
+/**
+ * FIFO semaphore over the JSON-RPC send path: `acquire` resolves in queue
+ * order; the returned releaser must run exactly once (call sites use
+ * `finally`). Transport retries release the slot before every backoff.
+ */
+class FifoSemaphore {
+  private inFlight = 0;
+  private readonly waiters: (() => void)[] = [];
+
+  constructor(readonly limit: number) {}
+
+  async acquire(): Promise<() => void> {
+    if (this.inFlight < this.limit) {
+      this.inFlight++;
+      return () => this.release();
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.waiters.push(resolve);
+    await promise;
+    this.inFlight++;
+    return () => this.release();
+  }
+
+  private release(): void {
+    this.inFlight--;
+    this.waiters.shift()?.();
+  }
 }
 
 const CHUNK_SIZE = 100;
@@ -518,6 +553,8 @@ export class RpcClient {
   private readonly policy: Policy;
   private readonly retryDelayMs: number;
   private readonly transportRetryBackoffMs: number[];
+  /** Null = ungated (`maxConcurrency` unset or invalid). */
+  private readonly gate: FifoSemaphore | null;
   private readonly fixtureDir: string;
   private fixtureState: FixtureState | null = null;
   private rpcId = 0;
@@ -534,6 +571,12 @@ export class RpcClient {
     this.fixtureDir = options.fixtureDir ?? envValue("LPVERDICT_FIXTURE_DIR");
     this.retryDelayMs = options.retryDelayMs ?? (this.fixtureDir === "" ? DEFAULT_RETRY_DELAY_MS : 0);
     this.transportRetryBackoffMs = options.transportRetryBackoffMs ?? [...TRANSPORT_RETRY_BACKOFF_MS];
+    this.gate =
+      options.maxConcurrency !== undefined &&
+      Number.isInteger(options.maxConcurrency) &&
+      options.maxConcurrency > 0
+        ? new FifoSemaphore(options.maxConcurrency)
+        : null;
     if (this.fixtureDir === "") {
       const origin = originOf(endpoint);
       const allowed = new Set(allowlistOrigins.map(originOf).filter((o) => o !== null));
@@ -868,9 +911,13 @@ export class RpcClient {
     // a rate-limited provider must not fail a snapshot or gate run.
     for (let attempt = 0; ; attempt++) {
       let response: Response;
+      // Each attempt holds a gate slot only for the HTTP send itself; the
+      // backoff delay after a retryable failure waits OUTSIDE the slot.
+      const release = this.gate === null ? null : await this.gate.acquire();
       try {
         response = await this.fetchImpl(this.endpoint, init);
       } catch (cause) {
+        release?.();
         const message = cause instanceof Error ? cause.message : String(cause);
         if (attempt >= TRANSPORT_MAX_RETRIES) {
           throw new RpcRequestError(method, -1, `network failure: ${message}`);
@@ -878,6 +925,7 @@ export class RpcClient {
         await delay(this.transportRetryBackoffMs[attempt] as number);
         continue;
       }
+      release?.();
       if (!response.ok) {
         const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
         if (!retryable || attempt >= TRANSPORT_MAX_RETRIES) {
