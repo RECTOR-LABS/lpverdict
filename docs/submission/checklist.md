@@ -1,0 +1,61 @@
+# LPVerdict submission checklist — verified evidence
+
+Verification date: **2026-12-07** (branch `feat/lpverdict-build`, HEAD `e7373b1`). The flip itself is RECTOR-gated (ADR-11 row 9 + the brief) and marked below; this checklist records the evidence each track requirement rests on. Canonical URL everywhere: **https://lpverdict.rectorspace.com** (SPEC-UIUX §1b).
+
+## Track requirements
+
+| Track requirement | Status | Evidence (verified 2026-12-07) |
+|---|---|---|
+| Live app or demo link | **Live, one open item** | Production domain attached and resolving: `dig +short lpverdict.rectorspace.com` → `76.76.21.21` (Cloudflare A record, DNS-only, controller-run 2026-12-07). Anonymous GET → 302 "Protected by Vercel Authentication" (expected pre-flip); authenticated `vercel curl https://lpverdict.rectorspace.com/` → 200, the app HTML (dark default, nonce'd CSP). Typed-failure legend lives at `/legend` on the same domain. **Open item:** `GET /api/demo-candidate` returns `500 {"error":"internal_error"}` on production (2/2 attempts 2026-12-07), so the landing chip cannot print the demo position mint on the current deployment — see Pre-flip findings below. The README promises the mint on the landing screen; the chip must resolve (or RECTOR accept the deviation) before or at the flip. |
+| CoinGecko API as a core product input | Done | README "How CoinGecko API is used": endpoint-by-endpoint map (dexes, pool identity gate, token price, OHLCV minute, trades, trades/range, token info, `/key` quota) with the §7.2 controls honored per row; explicit non-use of `/liquidity_events`. |
+| Meaningful Solana usage | Done | README "How Solana is used": 11-surface map over mainnet-beta protocol state; program ID `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` asserted at boot; independent SDK comparison witness 22/22 rows at the Task 62 rehearsal (`evidence/submission/` + §10.2), run recorded in task-62-report.md. |
+| Brand assets (demo-blocking deliverable) | Committed on the branch | `public/brand/` tracked: mark, wordmark, lockup SVGs, `og-image.png` (1200×630), `readme-badge.svg` (embedded under the README header), `favicon.svg`; plus `favicon.ico` and `apple-touch-icon.png` (commit `247bbf0`). Spec: SPEC-UIUX §1b, decision ADR-13. Production main still serves the batch-6 state — the assets reach production at the T64 final merge (post-flip by plan). |
+| Public GitHub repository | Awaiting RECTOR go | Repo is private with Vercel Authentication on. Flip action (controller-run only): `gh repo edit RECTOR-LABS/lpverdict --visibility public --accept-visibility-change-consequences`. **Awaiting RECTOR explicit go.** |
+| Demo video up to 3 minutes | RECTOR-owned | Script delivered: `docs/demo/shot-list.md` (timed 0:00–3:00 beats, canonical URLs, single-inspection and failure-screen discipline). Recording and publication are RECTOR's call (ADR-11 row 9). |
+| README sections | Done | Setup (5 steps, including the storage-migration step proven 500→200 at T62 r1), `.env.example` reference, "How CoinGecko API is used", "How Solana is used", Screenshots (4 embeds + the light-theme AA link — within the 2–4 bound), hackathon dates, submission checklist table, typed-failure legend. |
+| CoinGecko attribution beside every dataset | Done | `src/components/attribution.tsx` rendered beside every CoinGecko-derived dataset (pool identity, OHLCV/scenario cells, anomaly diagnostics, token risk context) and inside the receipt; README attribution section follows the official CoinGecko attribution guide; shot list keeps attribution in frame. |
+| No leaked API keys or fabricated results | Verified | `.env.example` carries **names only** (10 variables, empty values; both secrets server-side only — checked in this task). Secret scan results below. No fabricated numbers: known-answer tests + the independent SDK witness replace every invented claim. |
+| Not a reskin / mock-up / ticker | Done | README "Not a planner, not a screener" section plus the anti-goals statement ("a generic fee/APR dashboard with the verdict label attached afterward" is an explicit anti-goal); onchain data is verified protocol state. |
+| New work built from 1 December | Done | Freshness statement carried verbatim in README Status and in the submission table: "all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered." |
+
+## ADR-11 row 9 disclosures (RECTOR-gated items)
+
+| Row-9 item | State |
+|---|---|
+| Public demo domain | Attached to Production; DNS live (see above). |
+| Public wallet/position addresses | Ruled: public, operator ownership disclosed. The demo position is a third-party owner's position read read-only, owner as presumed fee payer (`config/wallet-mode.json`: `third_party_owner_as_fee_payer`, ratified 2026-12-06, ruling (a) of the Task 35 bundle / ADR-7). |
+| Video publication | RECTOR's call at the freeze; script ready (`docs/demo/shot-list.md`). |
+| License | RECTOR's call. Docs default (ADR-11 row 9): standard open license. **No LICENSE file exists in the tree yet** — add it with the ruled choice before or at the flip. |
+| Final submission content | Approve at the Day-12 freeze (2026-12-12). |
+
+## Pre-flip verification (this task, 2026-12-07, worktree HEAD `e7373b1`)
+
+**Secret scan** — command from the brief, full tree:
+
+```
+grep -rnE 'eyJ[A-Za-z0-9_-]{20,}|x-cg-pro-api-key: [A-Za-z0-9]' \
+  --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git .
+```
+
+- Zero `eyJ…` (JWT/Turso-token-shaped) matches anywhere in the tree.
+- `x-cg-pro-api-key: …` matches only: (a) the sanitizer's refusal test `tests/gates/lib.test.ts`, whose `cgk_live_4f9d2c8e` is a fabricated placeholder inside the test that proves the gate refuses value-bearing header forms — not a credential; (b) lane-internal review diffs and notes under `.superpowers/`, which are **untracked** (`git ls-files .superpowers` → empty; git-ignored) and never public.
+- Public-tree scan (`git ls-files | xargs grep -l…`): exactly one file, `tests/gates/lib.test.ts`, for the reason above. **No real credential anywhere on the public tree.**
+
+**Fixture provenance (ADR-9)** — command from the brief: no file under `fixtures/coingecko/` combines provider envelope keys (`"data"`, `"createdAt"`, `"createdAtIso"`, `"baseTokenPriceUsd"`) with `geckoTerminalId`/`createdAtIso` (empty result, `|| true`). Raw provider recording markers absent from every `fixtures/**` family: `firstToLastTradeTimestamps` zero hits in `fixtures/`; `createdAtIso`/`geckoTerminalId`/`baseTokenPriceUsd` zero hits in `fixtures/`.
+
+**Fixture shape review** — every family matches its loader-declared synthesized shape (verified by key inspection plus the strict-schema parse the whole suite performs at this HEAD — 737/737 at T62): scenario `key.json` = quota-pair shape; `now-utc.json` = `{nowUtc}`; CoinGecko fixtures = the synthesized `data`/`meta`/`included` envelope only; RPC `world.json`/`simulations.json` = the by-endpoint maps of the Task 24 format contract; `fixtures/receipts/**` = the canonical receipt schema (or `{reason}` for import rejections); `fixtures/sdk-comparison/position-fixture.json` = addresses/blobs/literals/expectedQuotes/meta; `fixtures/coingecko/g2-*.json` = the Task 2 declared synthesized shapes. The offline G9 gate run confirms the ruling of record: `npx tsx scripts/gates/g9-fixture-terms.ts` → **pass** (`config/fixture-terms.json` = `fixturePublished:false, keylessReplayClaimed:false, limitationDisclosed:true`). **ADR-9 holds of the public tree.**
+
+**Pre-flip findings to resolve or accept before the flip**
+
+1. Production `GET /api/demo-candidate` → `500 {"error":"internal_error"}` (unexpected throw mapped by `errorResponse`; a typed no-candidate outcome would have been a 200). Route and discovery-seam code are identical between deployed `main` and this branch (no commits on those paths in `main..HEAD`); all provider env names exist on Production and Preview (`vercel env ls`, names only). Runtime-log retention had already rotated the requests, so the thrown cause is not pinned from here — repro requires a live call and stays out of the lane. Route owner: final review (the T56-parked fixture-mode gap is a different branch of the same route; this is the live path). **Flip condition:** the chip resolves on production, or RECTOR explicitly accepts shipping without it.
+2. License file missing (row-9 item above) — add with the ruled choice at the flip.
+3. Sequencing of record: production serves the batch-6 state until the T64 final merge; brand assets and final README reach production post-flip, per plan.
+
+## The flip — RECTOR-GATED, awaiting RECTOR explicit go
+
+Both steps execute from the controller side only; this lane never runs them.
+
+1. Make the repository public: `gh repo edit RECTOR-LABS/lpverdict --visibility public --accept-visibility-change-consequences`
+2. Turn Vercel Authentication off on the project.
+
+Status: **awaiting RECTOR explicit go.** After the flip: re-verify the landing chip prints the demo position mint, `/replay/{id}` and `/evidence/{id}` render for judges, and the T64 merge brings the brand assets and final README to production.
