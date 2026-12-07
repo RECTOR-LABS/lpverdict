@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildDeps } from "@/pipeline/deps";
+import { buildDeps, InvalidScenarioError } from "@/pipeline/deps";
 import { computeVerdict } from "@/pipeline/engine";
 
 /**
@@ -82,8 +82,13 @@ describe("bound rejection/failure scenario slugs", () => {
     expect(depsFor(null).fixtureResponse).toBeNull();
   });
 
-  it("a slug whose bound file is missing is an authoring defect", () => {
-    expect(() => depsFor("rejection-adaptive-fee-pool")).toThrow(/binds an unreadable response file/);
+  it("a slug whose bound file is missing throws the typed 400-class error", () => {
+    expect(() => depsFor("rejection-adaptive-fee-pool")).toThrow(InvalidScenarioError);
+    expect(() => depsFor("rejection-adaptive-fee-pool")).not.toThrow(/internal_error/);
+  });
+
+  it("a well-formed but nonexistent world scenario name throws the typed 400-class error", () => {
+    expect(() => depsFor("scenario-does-not-exist")).toThrow(InvalidScenarioError);
   });
 
   it("the committed fixture tree serves bound slugs without a root clock read", async () => {

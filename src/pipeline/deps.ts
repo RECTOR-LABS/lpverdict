@@ -20,12 +20,13 @@
  * when they need tighter control.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { z } from "zod";
 
 import { CoinGeckoClient } from "@/providers/coingecko";
+import { assertWhirlpoolProgramId } from "@/providers/program-id";
 import { RpcClient } from "@/providers/rpc";
 import { ImportRejectionReason, VerdictResponseSchema, type VerdictResponse } from "@/schema/receipt";
 import { createStore, type SnapshotStore } from "@/storage/store";
@@ -122,8 +123,10 @@ const DIRECT_RESPONSE_SLUGS = [
  * bound receipts fixture represents: the slug's kebab tail is the taxonomy
  * member (`rejection-non-orca-position` → `NON_ORCA_POSITION`), and the
  * fixture file is the canonical receipt fixture every UI test imports by
- * name. Any other scenario name binds nothing. Unreadable or off-contract
- * fixture files throw — an authoring defect, like an unreadable clock.
+ * name. Any other scenario name binds nothing. A missing bound file is
+ * untrusted-input territory (it surfaces as `InvalidScenarioError`,
+ * route-mapped to 400); an unreadable one is an authoring defect and
+ * throws plainly, like a drifted fixture shape below.
  */
 function boundDirectResponse(fixtureRoot: string, scenario: string): VerdictResponse | null {
   for (const slug of DIRECT_RESPONSE_SLUGS) {
@@ -131,9 +134,18 @@ function boundDirectResponse(fixtureRoot: string, scenario: string): VerdictResp
     if (match === null) continue;
     const member = match[1].toUpperCase().replaceAll("-", "_");
     const rel = path.join(slug.dir, `${member}.json`);
+    const file = path.join(fixtureRoot, rel);
+    let raw: string;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFileSync(path.join(fixtureRoot, rel), "utf8"));
+      raw = readFileSync(file, "utf8");
+    } catch {
+      // The slug is well-formed user input; a missing file is untrusted-input
+      // territory, so it takes the typed 400 path, never a catch-all 500.
+      throw new InvalidScenarioError(scenario);
+    }
+    try {
+      parsed = JSON.parse(raw);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       throw new Error(`fixture scenario ${scenario} binds an unreadable response file ${rel} (${message})`);
@@ -151,11 +163,16 @@ function boundDirectResponse(fixtureRoot: string, scenario: string): VerdictResp
 
 /**
  * Builds the pipeline's providers and store. Throws `InvalidScenarioError`
- * (route-mapped to 400) on a malformed scenario name; provider construction
+ * (route-mapped to 400) on a malformed scenario name, a nonexistent
+ * fixture scenario directory, or an unreadable bound response file;
+ * provider construction
  * failures (missing env, non-allowlisted RPC URL) throw per their own
  * contracts.
  */
 export function buildDeps(scenarioParam?: string | null, overrides: DepsOverrides = {}): Deps {
+  // Boot assertion (SPEC-BE §1, binding T3/T37 ruling): every construction
+  // path re-pins the Whirlpool program ID before any provider is built.
+  assertWhirlpoolProgramId();
   const fixtureRoot = fixtureRootOf(overrides);
   if (fixtureRoot !== null) {
     // Fixture mode: zero network calls; the scenario directory is the world.
@@ -177,6 +194,9 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       }
     }
     const fixtureDir = scenario === null ? fixtureRoot : path.join(fixtureRoot, "scenarios", scenario);
+    if (scenario !== null && !existsSync(fixtureDir)) {
+      throw new InvalidScenarioError(scenario);
+    }
     const cg = new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir });
     const rpc = RpcClient.fromEnv({ fixtureDir });
     const nowUtc = overrides.nowUtc ?? fixtureRunClock(readScenarioClock(fixtureDir));

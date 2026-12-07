@@ -120,7 +120,7 @@ LPVerdict's Solana integration is protocol-state verification and inspection sim
 | `simulateTransaction` | The single inspection: logs, units consumed, fee and token deltas, errors | `sigVerify=false`, `replaceRecentBlockhash=true`, base64, `finalized`; position bytes re-read for exact equality before simulating; nothing is ever sent |
 | `getSignaturesForAddress` / `getTransaction` | Optional original-deposit history | Missing history suppresses lifetime PnL claims rather than substituting estimates |
 
-The demo performs exactly **one** inspection on exactly **one** action on exactly **one** position, selected deterministically (best eligible non-WAIT arm; if none exists, EXIT is inspected and labeled *inspection only — not a recommendation*). Inspection does not change the selected action or the verdict hash. Requesting EXIT is a separate explicit user action with its own receipt — and is absent from the demo build entirely.
+The demo performs exactly **one** inspection on exactly **one** action on exactly **one** position, selected deterministically (best eligible non-WAIT arm; if none exists, EXIT is inspected and labeled *inspection only — not a recommendation*). The demo position is a third-party owner's position: it is read strictly read-only, with the owner presumed as fee payer for any inspection-cost accounting; the app itself never holds keys and never signs. Inspection does not change the selected action or the verdict hash. Requesting EXIT is a separate explicit user action with its own receipt — and is absent from the demo build entirely.
 
 ## Typed-failure legend
 

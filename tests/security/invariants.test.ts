@@ -378,12 +378,12 @@ describe("fixture scenario rejection", () => {
     );
   });
 
-  it("a well-formed scenario name is not the typed error (it fails later, on the fixture read)", () => {
+  it("a well-formed but nonexistent scenario name is the typed error too (400, not a catch-all 500)", () => {
     try {
       buildDeps("routes-main", { fixtureRoot: "/nonexistent/lpverdict-fixtures" });
-      expect.unreachable("expected the fixture clock read to fail");
+      expect.unreachable("expected the typed invalid-scenario error");
     } catch (error) {
-      expect(error).not.toBeInstanceOf(InvalidScenarioError);
+      expect(error).toBeInstanceOf(InvalidScenarioError);
     }
   });
 
