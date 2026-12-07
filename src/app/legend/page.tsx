@@ -40,7 +40,7 @@ const LEGEND_ROWS: readonly { term: string; plain: string }[] = [
   {
     term: "Rewards line (per arm)",
     plain:
-      "Projected income splits into fees and rewards. Rewards excluded — <typed reason> — means income shown is fees only, because an active reward's onchain state is unknown or unsupported.",
+      "Projected income splits into fees and rewards. Rewards excluded: <typed reason> means income shown is fees only, because an active reward's onchain state is unknown or unsupported.",
   },
   {
     term: "REWARD_VALUATION_UNSUPPORTED",
