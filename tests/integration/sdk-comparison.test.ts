@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { PINNED_WHIRLPOOL_PROGRAM_ID } from "@/providers/program-id";
+import { policyReduceFraction } from "@/pipeline/inspect";
 import {
   compareFixture,
   fixtureSnapshot,
@@ -148,6 +149,10 @@ describe("fees and action quotes (§10.2 rows 3–4)", () => {
     expect(range.adapterLiquidity).toBe(fixture.expectedQuotes.rangeQuote.liquidity);
     expect(range.adapterDeployedARaw).toBe(fixture.expectedQuotes.rangeQuote.deployedARaw);
     expect(range.adapterResidualBRaw).toBe(fixture.expectedQuotes.rangeQuote.residualBRaw);
+    // Task 62 carry (T41 review): the frozen range check verifies the B-side
+    // deployment, so the detail must record the frozen B reference too — a
+    // B-side failure otherwise logs the frozen A value only.
+    expect(range.frozenDeployedBRaw).toBe(fixture.expectedQuotes.rangeQuote.deployedBRaw);
   });
 });
 
@@ -159,6 +164,9 @@ describe("program, IDL and protocol derivation (§10.2 rows 5–6)", () => {
     expect(row.detail.sdkMainnetDeploymentProgramId).toBe(PINNED_WHIRLPOOL_PROGRAM_ID);
     expect(row.detail.fixtureProgramId).toBe(fixture.meta.programId);
     expect(row.detail.bootAssertionPassed).toBe(true);
+    // Task 62 carry (T41 review): the detail always carries the assertion
+    // outcome's "why" — null on the passing path, the thrown message on failure.
+    expect(row.detail.bootAssertionError).toBeNull();
     expect(typeof row.detail.mainnetDeploymentConfigAddress).toBe("string");
     expect(row.detail.mainnetDeploymentConfigAddress).not.toBe("");
   });
@@ -219,5 +227,176 @@ describe("the harness compares, not echoes", () => {
     const driftedReport = await compareFixture(drifted);
     expect(rowOf("sdk-idl-decode-vs-literals", driftedReport).pass).toBe(false);
     expect(driftedReport.allPass).toBe(false);
+  });
+});
+
+/**
+ * §10.2 row 4's "and inspection simulation logs" (Task 62 carry, T41
+ * review): the receipt's canonical TOKEN_DELTA/FEE_LAMPORTS lines are a
+ * third, independent witness beside the kernel/adapter quotes and the
+ * directly-re-derived SDK utilities. The synthetic receipts here are
+ * authored from the OTHER rows' details (close quote + fee quote), never
+ * from the row under test, so a comparing row passes and an echoing row
+ * cannot.
+ */
+describe("action quotes vs inspection logs (§10.2 row 4 extension)", () => {
+  const closeDetail = rowOf("close-quote").detail;
+  const feeDetail = rowOf("collect-fees-protocol-boundary").detail;
+  const mintA = fixture.addresses.mintA;
+  const mintB = fixture.addresses.mintB;
+  const asString = (value: string | number | boolean | null): string => {
+    expect(typeof value).toBe("string");
+    return String(value);
+  };
+  const deltaA = (BigInt(asString(closeDetail.adapterQuoteA)) + BigInt(asString(feeDetail.sdkFeeOwedA))).toString();
+  const deltaB = (BigInt(asString(closeDetail.adapterQuoteB)) + BigInt(asString(feeDetail.sdkFeeOwedB))).toString();
+
+  function receiptOf(overrides: {
+    action?: "REBALANCE" | "REDUCE" | "EXIT";
+    logs?: string[];
+    tokenDeltas?: { mint: string; deltaRaw: string }[];
+    feeLamports?: string;
+  }): Parameters<typeof compareFixture>[2] {
+    const logs = overrides.logs ?? [
+      "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc invoke [1]",
+      "Program log: Instruction: DecreaseLiquidity",
+      "Program log: Instruction: CollectFees",
+      `Program log: TOKEN_DELTA ${mintA} ${deltaA}`,
+      `Program log: TOKEN_DELTA ${mintB} ${deltaB}`,
+      "Program log: FEE_LAMPORTS 5000",
+      "Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc success",
+    ];
+    const tokenDeltas =
+      overrides.tokenDeltas ??
+      (overrides.logs === undefined
+        ? [
+            { mint: mintA, deltaRaw: deltaA },
+            { mint: mintB, deltaRaw: deltaB },
+          ]
+        : []);
+    return {
+      snapshotId: "sdk-comparison-log-check",
+      action: overrides.action ?? "REBALANCE",
+      slot: 100,
+      logs,
+      unitsConsumed: 149000,
+      feeLamports: overrides.feeLamports ?? "5000",
+      tokenDeltas,
+      inspectReceiptHash: "0".repeat(64),
+    };
+  }
+
+  it("agrees with a receipt whose logs carry the quoted action deltas and fee", async () => {
+    const report = await compareFixture(fixture, undefined, receiptOf({}));
+    const row = rowOf("action-quotes-vs-inspection-logs", report);
+    expect(row.pass, `row failed: ${JSON.stringify(row.detail)}`).toBe(true);
+    expect(report.allPass).toBe(true);
+    expect(Number(row.detail.parsedDeltaLineCount)).toBe(2);
+    expect(row.detail.feeLineLamports).toBe("5000");
+    expect(row.detail.receiptFeeLamports).toBe("5000");
+  });
+
+  it("fails a receipt whose delta line disagrees beyond one raw base unit", async () => {
+    const driftedLogs = [
+      `Program log: TOKEN_DELTA ${mintA} ${BigInt(deltaA) + BigInt(2)}`,
+      `Program log: TOKEN_DELTA ${mintB} ${deltaB}`,
+      "Program log: FEE_LAMPORTS 5000",
+    ];
+    const report = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({
+        logs: driftedLogs,
+        tokenDeltas: [
+          { mint: mintA, deltaRaw: (BigInt(deltaA) + BigInt(2)).toString() },
+          { mint: mintB, deltaRaw: deltaB },
+        ],
+      }),
+    );
+    expect(rowOf("action-quotes-vs-inspection-logs", report).pass).toBe(false);
+    expect(report.allPass).toBe(false);
+  });
+
+  it("treats absent delta lines as consistent absence and still checks the fee line", async () => {
+    const report = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({ logs: ["Program log: FEE_LAMPORTS 5000"], tokenDeltas: [] }),
+    );
+    const row = rowOf("action-quotes-vs-inspection-logs", report);
+    expect(row.pass, `row failed: ${JSON.stringify(row.detail)}`).toBe(true);
+    expect(Number(row.detail.parsedDeltaLineCount)).toBe(0);
+    expect(row.detail.consistentAbsence).toBe(true);
+  });
+
+  it("rejects a fee line that contradicts the receipt's booked fee", async () => {
+    const report = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({ logs: ["Program log: FEE_LAMPORTS 5000"], tokenDeltas: [], feeLamports: "7000" }),
+    );
+    expect(rowOf("action-quotes-vs-inspection-logs", report).pass).toBe(false);
+  });
+
+  it("compares a REDUCE receipt at the policy fraction, not the full position", async () => {
+    const fraction = policyReduceFraction(fixtureSnapshot(fixture));
+    expect([0.25, 0.5, 0.75]).toContain(fraction);
+    const suffix = `r${String(Math.round(fraction * 100)).padStart(2, "0")}`;
+    const decrease = rowOf("decrease-fractions").detail;
+    const reduceA = (BigInt(asString(decrease[`withdrawnA_${suffix}`])) + BigInt(asString(feeDetail.sdkFeeOwedA))).toString();
+    const reduceB = (BigInt(asString(decrease[`withdrawnB_${suffix}`])) + BigInt(asString(feeDetail.sdkFeeOwedB))).toString();
+    const logs = [
+      `Program log: TOKEN_DELTA ${mintA} ${reduceA}`,
+      `Program log: TOKEN_DELTA ${mintB} ${reduceB}`,
+      "Program log: FEE_LAMPORTS 5000",
+    ];
+    const matching = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({
+        action: "REDUCE",
+        logs,
+        tokenDeltas: [
+          { mint: mintA, deltaRaw: reduceA },
+          { mint: mintB, deltaRaw: reduceB },
+        ],
+      }),
+    );
+    const row = rowOf("action-quotes-vs-inspection-logs", matching);
+    expect(row.pass, `row failed: ${JSON.stringify(row.detail)}`).toBe(true);
+    expect(Number(row.detail.receiptFraction)).toBe(fraction);
+
+    // The same receipt authored with full-position deltas contradicts the
+    // fraction rule — the row must not silently compare at r = 1.
+    const fullLogs = [
+      `Program log: TOKEN_DELTA ${mintA} ${deltaA}`,
+      `Program log: TOKEN_DELTA ${mintB} ${deltaB}`,
+      "Program log: FEE_LAMPORTS 5000",
+    ];
+    const drifted = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({
+        action: "REDUCE",
+        logs: fullLogs,
+        tokenDeltas: [
+          { mint: mintA, deltaRaw: deltaA },
+          { mint: mintB, deltaRaw: deltaB },
+        ],
+      }),
+    );
+    expect(rowOf("action-quotes-vs-inspection-logs", drifted).pass).toBe(false);
+  });
+
+  it("fails a receipt whose tokenDeltas field carries a line its logs do not", async () => {
+    const report = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({
+        logs: ["Program log: FEE_LAMPORTS 5000"],
+        tokenDeltas: [{ mint: mintA, deltaRaw: deltaA }],
+      }),
+    );
+    expect(rowOf("action-quotes-vs-inspection-logs", report).pass).toBe(false);
   });
 });
