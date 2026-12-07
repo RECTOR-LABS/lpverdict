@@ -23,6 +23,7 @@ import {
   parseMintAccount,
   REBALANCE_COMPUTE_UNIT_BUDGET,
   requiredLamports,
+  TOKEN_2022_PROGRAM_ID,
   unsupportedOf,
 } from "@/pipeline/import";
 
@@ -402,5 +403,16 @@ describe("medianMicroLamportsPerCu — quoted priority pricing", () => {
 
   it("prices an empty quote list at zero", () => {
     expect(medianMicroLamportsPerCu([])).toBe(0);
+  });
+});
+
+describe("token program constants — canonical mainnet ids", () => {
+  it("pins SPL Token-2022 to its canonical program id", () => {
+    // Regression pin: a fabricated value in this constant once made
+    // importPosition throw for EVERY Token-2022 position (production 500 on
+    // the deterministic demo candidate). The literal is the SPL program's
+    // canonical mainnet address — the owner program of every Token-2022
+    // mint account onchain.
+    expect(TOKEN_2022_PROGRAM_ID).toBe("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
   });
 });
