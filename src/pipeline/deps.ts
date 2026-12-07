@@ -26,6 +26,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { CoinGeckoClient } from "@/providers/coingecko";
+import { assertWhirlpoolProgramId } from "@/providers/program-id";
 import { RpcClient } from "@/providers/rpc";
 import { ImportRejectionReason, VerdictResponseSchema, type VerdictResponse } from "@/schema/receipt";
 import { createStore, type SnapshotStore } from "@/storage/store";
@@ -169,6 +170,9 @@ function boundDirectResponse(fixtureRoot: string, scenario: string): VerdictResp
  * contracts.
  */
 export function buildDeps(scenarioParam?: string | null, overrides: DepsOverrides = {}): Deps {
+  // Boot assertion (SPEC-BE §1, binding T3/T37 ruling): every construction
+  // path re-pins the Whirlpool program ID before any provider is built.
+  assertWhirlpoolProgramId();
   const fixtureRoot = fixtureRootOf(overrides);
   if (fixtureRoot !== null) {
     // Fixture mode: zero network calls; the scenario directory is the world.
