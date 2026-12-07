@@ -338,6 +338,25 @@ describe("action quotes vs inspection logs (§10.2 row 4 extension)", () => {
     expect(rowOf("action-quotes-vs-inspection-logs", report).pass).toBe(false);
   });
 
+  // T62 review ruling (option B, T38 log-grammar of record): plain program
+  // logs carry no amounts, so a receipt whose logs omit the FEE_LAMPORTS
+  // line is honest absence — the receipt pipeline booked the fee from
+  // getFeeForMessage and refuses a fabricated zero outright. The witness
+  // pins that absence, never a failure.
+  it("passes a receipt whose logs carry no fee line and records the absence", async () => {
+    const report = await compareFixture(
+      fixture,
+      undefined,
+      receiptOf({ logs: ["Program whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc success"], tokenDeltas: [] }),
+    );
+    const row = rowOf("action-quotes-vs-inspection-logs", report);
+    expect(row.pass, `row failed: ${JSON.stringify(row.detail)}`).toBe(true);
+    expect(row.detail.feeLineLamports).toBeNull();
+    expect(row.detail.receiptFeeLamports).toBe("5000");
+    expect(row.detail.consistentAbsence).toBe(true);
+    expect(report.allPass).toBe(true);
+  });
+
   it("compares a REDUCE receipt at the policy fraction, not the full position", async () => {
     const fraction = policyReduceFraction(fixtureSnapshot(fixture));
     expect([0.25, 0.5, 0.75]).toContain(fraction);

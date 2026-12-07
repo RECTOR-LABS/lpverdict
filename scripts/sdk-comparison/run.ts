@@ -863,8 +863,12 @@ function actionRows(ctx: SnapshotContext): ComparisonRow[] {
  * receipt pipeline's own contradiction rule); lines on other mints (reward
  * tokens) sit outside this row's expected set; absent delta lines are
  * consistent absence (plain program logs carry no amounts); the receipt's
- * tokenDeltas field must be exactly the parsed lines; and a fee line must
- * equal the receipt's booked fee exactly.
+ * tokenDeltas field must be exactly the parsed lines; and a fee line, when
+ * present, must equal the receipt's booked fee exactly. An absent fee line
+ * is the same honest absence, never a failure: the receipt pipeline books
+ * the fee from getFeeForMessage when the logs carry no line and refuses a
+ * fabricated zero outright (the T38 log-grammar ruling of record), so the
+ * witness never invents a failure mode for absent lines.
  */
 function inspectLogRows(ctx: SnapshotContext): ComparisonRow[] {
   const receipt = ctx.inspectReceipt;
@@ -909,7 +913,7 @@ function inspectLogRows(ctx: SnapshotContext): ComparisonRow[] {
     row(
       "action-quotes-vs-inspection-logs",
       "the inspection receipt's canonical TOKEN_DELTA/FEE_LAMPORTS simulation lines vs the SDK-quoted action",
-      "one raw base unit per parsed delta line; exact receipt fee-line agreement",
+      "one raw base unit per parsed delta line; fee line, when present, exact vs the receipt's booked fee",
       pass,
       {
         receiptSnapshotId: receipt.snapshotId,
