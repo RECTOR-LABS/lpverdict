@@ -25,7 +25,7 @@ import type { Action, ScenarioCell } from "@/schema/receipt";
 
 const ACTIONS: Action[] = ["WAIT", "REBALANCE", "REDUCE", "EXIT"];
 
-const SPEC_URL = "docs/SPEC-BE.md";
+const SPEC_URL = "https://github.com/RECTOR-LABS/lpverdict/blob/main/docs/SPEC-BE.md";
 const FEE_FORMULA_HREF = `${SPEC_URL}#67-volume-scenarios-anomaly-sampling-and-price-sets`;
 const COST_FORMULA_HREF = `${SPEC_URL}#611-action-costs`;
 const NET_FORMULA_HREF = `${SPEC_URL}#613-action-net-values-at-horizon`;
