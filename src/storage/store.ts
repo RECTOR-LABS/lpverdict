@@ -40,6 +40,9 @@ export interface SnapshotStore {
   hasReceipt(id: string, kind: ReceiptKind): Promise<boolean>;
   getReceipt(id: string, kind: ReceiptKind): Promise<StoredReceipt | null>;
   putGateEvidence(e: StoredGateEvidence): Promise<void>;
+  /** The demo-candidate route's cross-instance payload cache (one row per scenario; `"live"` in live mode). */
+  getCandidateCache(scenarioKey: string): Promise<{ payload: string; updatedUtc: string } | null>;
+  putCandidateCache(scenarioKey: string, payload: string, updatedUtc: string): Promise<void>;
 }
 
 const RECEIPT_KINDS: readonly ReceiptKind[] = ["verdict", "inspect", "request-exit"];
@@ -202,6 +205,29 @@ class LibSqlSnapshotStore implements SnapshotStore {
               verdict = excluded.verdict,
               payload = excluded.payload`,
       args: [e.gate, e.runAt, e.verdict, e.payload],
+    });
+  }
+
+  async getCandidateCache(scenarioKey: string): Promise<{ payload: string; updatedUtc: string } | null> {
+    const rs = await this.client.execute({
+      sql: "SELECT payload, updated_utc FROM candidate_cache WHERE scenario_key = ?",
+      args: [scenarioKey],
+    });
+    if (rs.rows.length === 0) {
+      return null;
+    }
+    const row = rs.rows[0];
+    return { payload: textColumn(row, "payload"), updatedUtc: textColumn(row, "updated_utc") };
+  }
+
+  async putCandidateCache(scenarioKey: string, payload: string, updatedUtc: string): Promise<void> {
+    await this.client.execute({
+      sql: `INSERT INTO candidate_cache (scenario_key, payload, updated_utc)
+            VALUES (?, ?, ?)
+            ON CONFLICT (scenario_key) DO UPDATE SET
+              payload = excluded.payload,
+              updated_utc = excluded.updated_utc`,
+      args: [scenarioKey, payload, updatedUtc],
     });
   }
 }

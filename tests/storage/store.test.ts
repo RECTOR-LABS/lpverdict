@@ -16,19 +16,19 @@ import {
 } from "../../src/storage/store";
 
 describe("runMigrations", () => {
-  it("creates the three storage tables idempotently", async () => {
+  it("creates the storage tables idempotently", async () => {
     const client = createClient({ url: ":memory:" });
     const tables = async (): Promise<string[]> =>
       (
         await client.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       ).rows.map((row) => String(row.name));
 
-    expect(MIGRATIONS).toHaveLength(3);
+    expect(MIGRATIONS).toHaveLength(4);
     expect(await tables()).toEqual([]);
     await runMigrations(client);
-    expect(await tables()).toEqual(["gate_evidence", "receipts", "snapshots"]);
+    expect(await tables()).toEqual(["candidate_cache", "gate_evidence", "receipts", "snapshots"]);
     await expect(runMigrations(client)).resolves.toBeUndefined();
-    expect(await tables()).toEqual(["gate_evidence", "receipts", "snapshots"]);
+    expect(await tables()).toEqual(["candidate_cache", "gate_evidence", "receipts", "snapshots"]);
   });
 });
 
@@ -61,6 +61,22 @@ describe("SnapshotStore", () => {
     await store.putSnapshot(snapshot);
     await expect(store.putSnapshot(snapshot)).resolves.toBeUndefined();
     await expect(store.getSnapshot("snap-01")).resolves.toEqual(snapshot);
+  });
+
+  it("round-trips and upserts the candidate cache per scenario key", async () => {
+    await expect(store.getCandidateCache("live")).resolves.toBeNull();
+    await store.putCandidateCache("live", '{"ok":true}', "2026-12-07T00:00:00.000Z");
+    await expect(store.getCandidateCache("live")).resolves.toEqual({
+      payload: '{"ok":true}',
+      updatedUtc: "2026-12-07T00:00:00.000Z",
+    });
+    // Upsert overwrites the same key in place; other keys are untouched.
+    await store.putCandidateCache("live", '{"ok":true,"v":2}', "2026-12-07T00:05:00.000Z");
+    await expect(store.getCandidateCache("live")).resolves.toEqual({
+      payload: '{"ok":true,"v":2}',
+      updatedUtc: "2026-12-07T00:05:00.000Z",
+    });
+    await expect(store.getCandidateCache("demo")).resolves.toBeNull();
   });
 
   it("returns null for a missing snapshot id", async () => {

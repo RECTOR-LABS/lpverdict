@@ -73,6 +73,34 @@ export async function GET(request: Request): Promise<Response> {
       inflight.walked.catch(() => {});
     }
     const deps = depsForRequest(request);
+    // L2 — the cross-instance layer in the lane's own store (Turso in
+    // production, file-backed locally): a row inside the same TTL serves
+    // the stored payload with zero RPC, so one walk per 10 minutes serves
+    // all instances under real landing traffic. depsForRequest performs no
+    // RPC, so a hit still costs nothing but env reads. A cache-layer
+    // failure (absent table, store outage, corrupt row) degrades to the
+    // walk — never a 500.
+    const cacheKey = scenario === "" ? "live" : scenario;
+    let cached: unknown;
+    let cacheHit = false;
+    let rowAgeMs = Number.NaN;
+    try {
+      const row = await deps.store.getCandidateCache(cacheKey);
+      rowAgeMs = row === null ? Number.NaN : Date.now() - Date.parse(row.updatedUtc);
+      if (row !== null && Number.isFinite(rowAgeMs) && rowAgeMs >= 0 && rowAgeMs < DEMO_CANDIDATE_TTL_MS) {
+        cached = JSON.parse(row.payload);
+        cacheHit = true;
+      }
+    } catch {
+      // Cache read degraded: walk as today.
+    }
+    if (cacheHit) {
+      // The memo inherits the row's age, so L1 expires exactly when the L2
+      // row would — combined staleness stays bounded by the one TTL, never
+      // TTL + TTL.
+      memo = { scenario, payload: cached, at: Date.now() - rowAgeMs };
+      return Response.json(cached);
+    }
     const walked = deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc)).then(
       (result): WalkOutcome =>
         result.ok
@@ -98,6 +126,13 @@ export async function GET(request: Request): Promise<Response> {
     // overwrite a memo a newer walk already primed.
     if (outcome.ok && inflight !== null && inflight.token === token) {
       memo = { scenario, payload: outcome.payload, at: Date.now() };
+      // Same for the L2 row: only the slot owner writes it, and a store
+      // failure degrades silently — the memo still serves this instance.
+      try {
+        await deps.store.putCandidateCache(cacheKey, JSON.stringify(outcome.payload), new Date().toISOString());
+      } catch {
+        // Cache write degraded: the response is unaffected.
+      }
     }
     return Response.json(outcome.payload);
   } catch (error) {
