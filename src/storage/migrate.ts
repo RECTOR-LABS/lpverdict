@@ -1,8 +1,8 @@
 /**
- * Embedded schema migrations (Plan decisions "Storage schema"): three
- * idempotent `CREATE TABLE IF NOT EXISTS` statements applied in order, safe
- * to re-run on every bootstrap. Payload columns hold canonical JSON text
- * (SPEC-BE §4) so stored rows replay byte-stably.
+ * Embedded schema migrations (Plan decisions "Storage schema"): idempotent
+ * `CREATE TABLE IF NOT EXISTS` statements applied in order, safe to re-run
+ * on every bootstrap. Payload columns hold canonical JSON text (SPEC-BE §4)
+ * so stored rows replay byte-stably.
  */
 import type { Client } from "@libsql/client";
 
@@ -27,6 +27,11 @@ export const MIGRATIONS: string[] = [
     verdict TEXT NOT NULL,
     payload TEXT NOT NULL,
     PRIMARY KEY (gate, run_at)
+  )`,
+  `CREATE TABLE IF NOT EXISTS candidate_cache (
+    scenario_key TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    updated_utc TEXT NOT NULL
   )`,
 ];
 
