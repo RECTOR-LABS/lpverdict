@@ -281,4 +281,66 @@ describe("deterministicCandidate — SPEC-BE §2.4/§2.5", () => {
       ],
     });
   });
+
+  it("continues on a dead position account and selects from the survivors", async () => {
+    // fakeDeps throws for any mint missing from the positions table — a dead
+    // onchain account. One dead mint must not kill the walk: the surviving
+    // candidate still wins, and the winning pool's trail stays clean.
+    const dead = "DeAdMiNt11111111111111111111111111111111111";
+    const deps = fakeDeps(
+      [pool()],
+      { [POOL_A]: [dead, MINT_LOW] },
+      { [MINT_LOW]: position({ positionMint: MINT_LOW }) },
+    );
+
+    const selection = await deterministicCandidate(deps);
+
+    expect(selection.ok).toBe(true);
+    if (selection.ok) {
+      expect(selection.candidate.position.positionMint).toBe(MINT_LOW);
+      expect(selection.rejections).toEqual([]);
+    }
+    expect(deps.readPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it("records the dead mints on the trail when a carrying pool is passed over", async () => {
+    const dead = "DeAdMiNt11111111111111111111111111111111111";
+    const vaulted = position({ positionMint: MINT_HIGH, vaultOwned: true });
+    const passing = position({ positionMint: MINT_LOW });
+    const deps = fakeDeps(
+      [pool({ poolAddress: POOL_A, volume7dB: "2000" }), pool({ poolAddress: POOL_B, volume7dB: "1000" })],
+      { [POOL_A]: [MINT_HIGH, dead], [POOL_B]: [MINT_LOW] },
+      { [MINT_HIGH]: vaulted, [MINT_LOW]: passing },
+    );
+
+    const selection = await deterministicCandidate(deps);
+
+    expect(selection.ok).toBe(true);
+    if (selection.ok) {
+      expect(selection.candidate.pool.poolAddress).toBe(POOL_B);
+      expect(selection.rejections).toEqual([
+        { poolAddress: POOL_A, reason: "vault_owned", failedPositionMints: [dead] },
+      ]);
+    }
+  });
+
+  it("rejects a pool whose every position read is dead, then falls to the next pool", async () => {
+    const dead1 = "DeAdMiNt11111111111111111111111111111111111";
+    const dead2 = "DeAdMiNt22222222222222222222222222222222222";
+    const deps = fakeDeps(
+      [pool({ poolAddress: POOL_A, volume7dB: "2000" }), pool({ poolAddress: POOL_B, volume7dB: "1000" })],
+      { [POOL_A]: [dead1, dead2], [POOL_B]: [MINT_LOW] },
+      { [MINT_LOW]: position({ positionMint: MINT_LOW }) },
+    );
+
+    const selection = await deterministicCandidate(deps);
+
+    expect(selection.ok).toBe(true);
+    if (selection.ok) {
+      expect(selection.candidate.pool.poolAddress).toBe(POOL_B);
+      expect(selection.rejections).toEqual([
+        { poolAddress: POOL_A, reason: "position_reads_failed", failedPositionMints: [dead1, dead2] },
+      ]);
+    }
+  });
 });

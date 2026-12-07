@@ -66,6 +66,8 @@ export interface PoolRanking {
 export interface PoolRejection {
   poolAddress: string;
   reason: string;
+  /** Position mints whose onchain read failed (closed or raced accounts with no account data). Present only when the pool carried dead reads. */
+  failedPositionMints?: string[];
 }
 
 /** The discovery outcome: the first fully passing candidate, or the typed failure with the trail. */
@@ -201,10 +203,28 @@ export async function deterministicCandidate(deps: DiscoveryDeps): Promise<Candi
       rejections.push({ poolAddress: pool.poolAddress, reason: "no_positions" });
       continue;
     }
-    const positions = await Promise.all(mints.map((mint) => deps.readPosition(pool, mint)));
+    // Dead onchain accounts (a closed or raced position mint with no account
+    // data) are a per-position fact, not a transport failure: they must not
+    // reject the whole walk. Survivors proceed; the dead mints join the
+    // trail only when this pool is passed over because of them.
+    const settled = await Promise.allSettled(mints.map((mint) => deps.readPosition(pool, mint)));
+    const positions: DiscoveredPosition[] = [];
+    const failedPositionMints: string[] = [];
+    for (const [mintIndex, result] of settled.entries()) {
+      if (result.status === "fulfilled") positions.push(result.value);
+      else failedPositionMints.push(mints[mintIndex]);
+    }
+    if (positions.length === 0) {
+      rejections.push({ poolAddress: pool.poolAddress, reason: "position_reads_failed", failedPositionMints });
+      continue;
+    }
     const position = selectPosition(positions);
     if (position === null) {
-      rejections.push({ poolAddress: pool.poolAddress, reason: positionRejectionReason(positions) });
+      rejections.push({
+        poolAddress: pool.poolAddress,
+        reason: positionRejectionReason(positions),
+        ...(failedPositionMints.length > 0 ? { failedPositionMints } : {}),
+      });
       continue;
     }
     return { ok: true, candidate: { pool, position }, rejections };
