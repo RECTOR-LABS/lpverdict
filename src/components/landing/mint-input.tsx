@@ -83,8 +83,9 @@ export function MintInput() {
               of re-running the discovery fan-out inside the request. When
               the chip is unavailable, the original demo=1 hand-off stands —
               the run view re-discovers, and honest typed failures surface
-              per the transport doctrine. SPEC §2 determinism makes the two
-              paths candidate-identical. */}
+              per the transport doctrine. The chip's mint is the exact one
+              the landing displayed; a later demo=1 re-walk over drifted
+              chain state could legitimately pick another candidate. */}
           <Link
             href={
               demoCandidate.status === "available"
