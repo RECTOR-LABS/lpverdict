@@ -822,3 +822,75 @@ describe("RpcClient maxConcurrency gate", () => {
   });
 });
 
+describe("RpcClient minSendIntervalMs pacing", () => {
+  beforeEach(() => {
+    vi.stubEnv("LPVERDICT_FIXTURE_DIR", "");
+  });
+
+  const paced = (fetchMock: unknown, minSendIntervalMs?: number) =>
+    new RpcClient(ALLOWED, [ALLOWED], {
+      fetchImpl: fetchMock as typeof fetch,
+      minSendIntervalMs,
+    });
+
+  /** Send-start tracking fetch stub: records Date.now() at each send. */
+  function startTrackingFetch(): { fetchMock: Mock; starts: () => number[] } {
+    const startsSeen: number[] = [];
+    const fetchMock = vi.fn(async () => {
+      startsSeen.push(Date.now());
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: 1 });
+    });
+    return { fetchMock, starts: () => startsSeen };
+  }
+
+  it("spaces concurrent send starts at least one interval apart", async () => {
+    const { fetchMock, starts } = startTrackingFetch();
+    const pacedClient = paced(fetchMock, 40);
+    await Promise.all(Array.from({ length: 4 }, () => pacedClient.getSlotFinalized()));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const times = starts().toSorted((a, b) => a - b);
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(35);
+    }
+  });
+
+  it("does not pace when minSendIntervalMs is unset", async () => {
+    const { fetchMock, starts } = startTrackingFetch();
+    const unpaced = paced(fetchMock);
+    await Promise.all(Array.from({ length: 6 }, () => unpaced.getSlotFinalized()));
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const times = starts().toSorted((a, b) => a - b);
+    expect(times[times.length - 1] - times[0]).toBeLessThan(200);
+  });
+
+  it("treats invalid values (0, -1, non-integer) as unset", async () => {
+    const { fetchMock, starts } = startTrackingFetch();
+    for (const invalid of [0, -1, 1.5, Number.NaN]) {
+      const pacedClient = paced(fetchMock, invalid);
+      await Promise.all(Array.from({ length: 2 }, () => pacedClient.getSlotFinalized()));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    const times = starts().toSorted((a, b) => a - b);
+    expect(times[times.length - 1] - times[0]).toBeLessThan(200);
+  });
+
+  it("paces a retried attempt as a new send", async () => {
+    let calls = 0;
+    const startsSeen: number[] = [];
+    const fetchMock = vi.fn(async () => {
+      startsSeen.push(Date.now());
+      calls++;
+      if (calls === 1) throw new Error("boom");
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: 2 });
+    });
+    const pacedClient = new RpcClient(ALLOWED, [ALLOWED], {
+      fetchImpl: fetchMock as typeof fetch,
+      minSendIntervalMs: 40,
+      transportRetryBackoffMs: [0, 0],
+    });
+    await expect(pacedClient.getSlotFinalized()).resolves.toBe(2);
+    expect(calls).toBe(2);
+    expect(startsSeen[1] - startsSeen[0]).toBeGreaterThanOrEqual(35);
+  });
+});
+

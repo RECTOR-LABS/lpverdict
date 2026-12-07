@@ -55,6 +55,24 @@ export function rpcMaxConcurrency(): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
+/**
+ * Optional RPC transport pacing (`RPC_MAX_RPS`, positive integer): the
+ * maximum sustained send rate in requests/second. Unset or invalid →
+ * undefined, i.e. the RPC client paces nothing.
+ */
+export function rpcMaxRps(): number | undefined {
+  const raw = process.env.RPC_MAX_RPS;
+  if (raw === undefined || raw === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/** `RPC_MAX_RPS` → minimum milliseconds between RPC send starts. */
+export function rpcSendIntervalMs(): number | undefined {
+  const rps = rpcMaxRps();
+  return rps === undefined ? undefined : Math.ceil(1000 / rps);
+}
+
 export interface Deps {
   cg: CoinGeckoClient;
   rpc: RpcClient;
@@ -194,7 +212,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       if (bound !== null) {
         return {
           cg: new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir: fixtureRoot }),
-          rpc: RpcClient.fromEnv({ fixtureDir: fixtureRoot, maxConcurrency: rpcMaxConcurrency() }),
+          rpc: RpcClient.fromEnv({ fixtureDir: fixtureRoot, maxConcurrency: rpcMaxConcurrency(), minSendIntervalMs: rpcSendIntervalMs() }),
           store: overrides.store ?? createStore(),
           fixtureScenario: scenario,
           fixtureResponse: bound,
@@ -210,7 +228,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
       throw new InvalidScenarioError(scenario);
     }
     const cg = new CoinGeckoClient({ apiKey: "fixture-mode-key-never-sent", fixtureDir });
-    const rpc = RpcClient.fromEnv({ fixtureDir, maxConcurrency: rpcMaxConcurrency() });
+    const rpc = RpcClient.fromEnv({ fixtureDir, maxConcurrency: rpcMaxConcurrency(), minSendIntervalMs: rpcSendIntervalMs() });
     const nowUtc = overrides.nowUtc ?? fixtureRunClock(readScenarioClock(fixtureDir));
     return {
       cg,
@@ -226,7 +244,7 @@ export function buildDeps(scenarioParam?: string | null, overrides: DepsOverride
   void scenarioParam;
   return {
     cg: new CoinGeckoClient({ apiKey: requiredEnv("COINGECKO_API_KEY") }),
-    rpc: RpcClient.fromEnv({ maxConcurrency: rpcMaxConcurrency() }),
+    rpc: RpcClient.fromEnv({ maxConcurrency: rpcMaxConcurrency(), minSendIntervalMs: rpcSendIntervalMs() }),
     store: overrides.store ?? createStore(),
     fixtureScenario: null,
     fixtureResponse: null,

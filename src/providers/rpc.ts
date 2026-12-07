@@ -148,6 +148,14 @@ export interface RpcClientOptions {
    * Each retry attempt takes its own slot; backoff delays wait outside it.
    */
   maxConcurrency?: number;
+  /**
+   * Optional transport pacing: minimum milliseconds between RPC send starts
+   * (same calls, same order — only slower). Unset, zero, negative or
+   * non-integer → no pacing at all. Applied per attempt — a retried send is
+   * a new send and re-paces — and before the concurrency slot is taken, so a
+   * waiting pacer never holds concurrency capacity.
+   */
+  minSendIntervalMs?: number;
 }
 
 /**
@@ -555,6 +563,8 @@ export class RpcClient {
   private readonly transportRetryBackoffMs: number[];
   /** Null = ungated (`maxConcurrency` unset or invalid). */
   private readonly gate: FifoSemaphore | null;
+  /** Null = unpaced (`minSendIntervalMs` unset or invalid). */
+  private readonly pacer: { nextSendAt: number; intervalMs: number } | null;
   private readonly fixtureDir: string;
   private fixtureState: FixtureState | null = null;
   private rpcId = 0;
@@ -576,6 +586,12 @@ export class RpcClient {
       Number.isInteger(options.maxConcurrency) &&
       options.maxConcurrency > 0
         ? new FifoSemaphore(options.maxConcurrency)
+        : null;
+    this.pacer =
+      options.minSendIntervalMs !== undefined &&
+      Number.isInteger(options.minSendIntervalMs) &&
+      options.minSendIntervalMs > 0
+        ? { nextSendAt: 0, intervalMs: options.minSendIntervalMs }
         : null;
     if (this.fixtureDir === "") {
       const origin = originOf(endpoint);
@@ -912,6 +928,17 @@ export class RpcClient {
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
+        // Transport pacing: each send start claims its place on the
+        // minimum-interval timeline synchronously (no await between the read
+        // and the write), then waits OUTSIDE the concurrency gate — a
+        // waiting pacer never holds concurrency capacity. A retried attempt
+        // is a new send and re-paces.
+        if (this.pacer !== null) {
+          const startAt = Math.max(this.pacer.nextSendAt, Date.now());
+          this.pacer.nextSendAt = startAt + this.pacer.intervalMs;
+          const waitMs = startAt - Date.now();
+          if (waitMs > 0) await delay(waitMs);
+        }
         // Each attempt holds a gate slot only for the HTTP send itself; the
         // backoff delay after a retryable failure waits OUTSIDE the slot.
         const release = this.gate === null ? null : await this.gate.acquire();
