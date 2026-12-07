@@ -162,20 +162,20 @@ class FifoSemaphore {
   constructor(readonly limit: number) {}
 
   async acquire(): Promise<() => void> {
-    if (this.inFlight < this.limit) {
+    if (this.waiters.length === 0 && this.inFlight < this.limit) {
       this.inFlight++;
       return () => this.release();
     }
     const { promise, resolve } = Promise.withResolvers<void>();
     this.waiters.push(resolve);
     await promise;
-    this.inFlight++;
     return () => this.release();
   }
 
+  /** Transfers the slot to the longest-waiting waiter (strict FIFO), freeing it only when the queue is empty. */
   private release(): void {
-    this.inFlight--;
     this.waiters.shift()?.();
+    if (this.waiters.length === 0) this.inFlight--;
   }
 }
 
@@ -911,13 +911,16 @@ export class RpcClient {
     // a rate-limited provider must not fail a snapshot or gate run.
     for (let attempt = 0; ; attempt++) {
       let response: Response;
-      // Each attempt holds a gate slot only for the HTTP send itself; the
-      // backoff delay after a retryable failure waits OUTSIDE the slot.
-      const release = this.gate === null ? null : await this.gate.acquire();
       try {
-        response = await this.fetchImpl(this.endpoint, init);
+        // Each attempt holds a gate slot only for the HTTP send itself; the
+        // backoff delay after a retryable failure waits OUTSIDE the slot.
+        const release = this.gate === null ? null : await this.gate.acquire();
+        try {
+          response = await this.fetchImpl(this.endpoint, init);
+        } finally {
+          release?.();
+        }
       } catch (cause) {
-        release?.();
         const message = cause instanceof Error ? cause.message : String(cause);
         if (attempt >= TRANSPORT_MAX_RETRIES) {
           throw new RpcRequestError(method, -1, `network failure: ${message}`);
@@ -925,7 +928,6 @@ export class RpcClient {
         await delay(this.transportRetryBackoffMs[attempt] as number);
         continue;
       }
-      release?.();
       if (!response.ok) {
         const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
         if (!retryable || attempt >= TRANSPORT_MAX_RETRIES) {
