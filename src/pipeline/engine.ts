@@ -65,7 +65,7 @@ import {
   type VerdictPolicyInput,
 } from "@/econ/verdict";
 import { deterministicCandidate, type CandidateSelection, type DiscoveryDeps, type DiscoveredPosition, type PoolRanking } from "@/pipeline/discovery";
-import { importPosition, parseMintAccount, REBALANCE_COMPUTE_UNIT_BUDGET, type FeePayerPreflight } from "@/pipeline/import";
+import { importPosition, parseMintAccount, parseTokenAccount, REBALANCE_COMPUTE_UNIT_BUDGET, type FeePayerPreflight } from "@/pipeline/import";
 import { loadMarketData, type MarketData } from "@/pipeline/market";
 import {
   buildArmEconomics,
@@ -653,7 +653,15 @@ async function nftHolder(rpc: RpcClient, positionMint: string): Promise<string> 
   if (holder === undefined) {
     throw new Error(`position NFT ${positionMint} has no holder with a balance`);
   }
-  return holder.address;
+  // The largest-holder read names the TOKEN ACCOUNT; the custody screen and
+  // the presumed-fee-payer record need the WALLET that account belongs to —
+  // importPosition derives the wallet's associated token account from it.
+  const read = await rpc.getMultipleAccountsSameSlot([holder.address]);
+  const accountData = read.accounts[0];
+  if (accountData === null) {
+    throw new Error(`position NFT ${positionMint} holder account ${holder.address} not found`);
+  }
+  return parseTokenAccount(accountData.data).owner;
 }
 
 /* ───────────────────────── CoinGecko shapes (§2.1 ranking) ───────────────────────── */

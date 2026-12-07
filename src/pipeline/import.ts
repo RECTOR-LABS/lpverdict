@@ -347,7 +347,7 @@ interface ParsedTokenAccount {
 }
 
 /** SPL/Token-2022 token account: mint[32] owner[32] amount u64 LE. */
-function parseTokenAccount(data: Uint8Array): ParsedTokenAccount {
+export function parseTokenAccount(data: Uint8Array): ParsedTokenAccount {
   if (data.length < TOKEN_ACCOUNT_AMOUNT_OFFSET + 8) {
     throw new Error(`token account is ${data.length} bytes, too short for the SPL layout`);
   }
