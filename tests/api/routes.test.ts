@@ -18,6 +18,8 @@ import { GET as verdictGet } from "@/app/api/verdict/[snapshotId]/route";
 import { POST as inspectPost } from "@/app/api/inspect/route";
 import { GET as evidenceGet } from "@/app/api/evidence/[snapshotId]/route";
 import { GET as demoCandidateGet } from "@/app/api/demo-candidate/route";
+import { errorResponse } from "@/app/api/_handler";
+import { RpcRequestError } from "@/providers/rpc";
 import { POST as requestExitPost } from "@/app/api/request-exit/route";
 
 /* ───────────────── deterministic literals (byte-tagged, never signed) ───────────────── */
@@ -478,6 +480,32 @@ describe("GET /api/demo-candidate", () => {
       new Request(`${BASE_URL}/api/demo-candidate?scenario=${encodeURIComponent("../escape")}`),
     );
     expect(response.status).toBe(400);
+  });
+});
+
+describe("RPC transport failures map to a typed 503, never a 500", () => {
+  it("maps an exhausted-429 RpcRequestError to 503 with Retry-After", () => {
+    const response = errorResponse(new RpcRequestError("getSlot", -1, "http 429"));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("2");
+  });
+
+  it("carries a structured body only — method name and code, no provider free text", async () => {
+    const response = errorResponse(new RpcRequestError("getSlot", -1, "http 429"));
+    const body = (await response.json()) as { error: string; method: string; code: number };
+    expect(body).toEqual({ error: "rpc transport failure", method: "getSlot", code: -1 });
+  });
+
+  it("maps a provider JSON-RPC error to the same typed 503, without Retry-After", async () => {
+    const response = errorResponse(new RpcRequestError("getAccountInfo", -32000, "AccountNotFound"));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBeNull();
+    const body = (await response.json()) as { method: string; code: number };
+    expect(body).toEqual({ error: "rpc transport failure", method: "getAccountInfo", code: -32000 });
+  });
+
+  it("leaves non-RPC errors at the 500 catch-all", () => {
+    expect(errorResponse(new Error("internal trouble")).status).toBe(500);
   });
 });
 

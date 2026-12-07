@@ -595,6 +595,26 @@ describe("RpcClient balances, token accounts and program accounts", () => {
     expect(calls).toBe(3);
   });
 
+  it("exhausts bounded transport retries on a persistent 429, then a typed RpcRequestError", async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async () => {
+      calls += 1;
+      return new Response("rate limited", { status: 429 });
+    });
+    const client = new RpcClient(ALLOWED, [ALLOWED], {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      transportRetryBackoffMs: [1, 1],
+    });
+
+    // Each retry re-sends the same single call (not the whole walk); after
+    // the two bounded retries the failure is typed for the 503 mapping.
+    const error = await client.getSlotFinalized().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RpcRequestError);
+    expect((error as RpcRequestError).code).toBe(-1);
+    expect((error as RpcRequestError).message).toBe("rpc getSlot failed (-1): http 429");
+    expect(calls).toBe(3);
+  });
+
   it("simulates with sigVerify off, replaced blockhash and finalized commitment", async () => {
     const { fetchMock, requests } = fakeTransport((method) => {
       if (method !== "simulateTransaction") return null;
