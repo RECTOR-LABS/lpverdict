@@ -25,7 +25,7 @@ Verification date: **2026-12-07** (branch `feat/lpverdict-build`; scans and fixt
 | Public demo domain | Attached to Production; DNS live (see above). |
 | Public wallet/position addresses | Ruled: public, operator ownership disclosed. The demo position is a third-party owner's position read read-only, owner as presumed fee payer (`config/wallet-mode.json`: `third_party_owner_as_fee_payer`, ratified 2026-12-06, ruling (a) of the Task 35 bundle / ADR-7). |
 | Video publication | RECTOR's call at the freeze; script ready (`docs/demo/shot-list.md`). |
-| License | RECTOR's call. Docs default (ADR-11 row 9): standard open license. **No LICENSE file exists in the tree yet** — add it with the ruled choice before or at the flip. |
+| License | **Done** — MIT (`LICENSE` at the tree root, copyright RECTOR-LABS, added 2026-12-07 per RECTOR's ruled choice at the flip; repo flipped public the same day). |
 | Final submission content | Approve at the Day-12 freeze (2026-12-12). |
 
 ## Pre-flip verification (this task, 2026-12-07; scans pinned to worktree HEAD `e7373b1` as of verification time, re-scanned at `6f80b24` after the fix round)
@@ -48,7 +48,7 @@ grep -rnE 'eyJ[A-Za-z0-9_-]{20,}|x-cg-pro-api-key: [A-Za-z0-9]' \
 **Pre-flip findings to resolve or accept before the flip**
 
 1. **Resolved of record (controller micro-fix `67f1603`).** Production `GET /api/demo-candidate` returned `500 {"error":"internal_error"}` (2/2 attempts 2026-12-07) — an unexpected throw mapped by `errorResponse`, where a typed no-candidate outcome would have been a 200. Route and discovery-seam code were identical between deployed `main` and this branch (no commits on those paths in `main..HEAD` at verification time); all provider env names exist on Production and Preview (`vercel env ls`: Secret-type rows render `Hidden`; Config-type rows render truncated value prefixes — no value reproduced in any file); runtime-log retention had rotated the requests, so the thrown cause was never pinned from this lane. `67f1603` maps RPC transport failures to a typed 503 carrying `Retry-After`, live-verified through the real route handler: during Helius rate windows the landing chip renders the typed backoff state instead of an error wall, and the demo position mint renders whenever the transport has headroom. **Flip condition (now a re-verification):** the controller re-runs the landing chip and `/legend` on the flip day and confirms the mint renders.
-2. License file missing (row-9 item above) — add with the ruled choice at the flip.
+2. ~~License file missing (row-9 item above)~~ — **RESOLVED 2026-12-07**: MIT `LICENSE` added per RECTOR's ruled choice before the batch-7 merge.
 3. Sequencing of record: production serves the batch-6 state until the T64 final merge; brand assets and final README reach production post-flip, per plan.
 
 ## The flip — RECTOR-GATED, awaiting RECTOR explicit go
