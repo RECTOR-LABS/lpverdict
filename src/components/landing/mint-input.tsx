@@ -76,7 +76,24 @@ export function MintInput() {
       </form>
       <div className="flex flex-col items-start gap-1">
         <Button asChild variant="outline">
-          <Link href="/run?demo=1">Load the deterministic demo candidate</Link>
+          {/* The demo click hands the chip's own rendered mint to the run
+              view when the chip is available: the mint is the deterministic
+              candidate the landing already fetched and displayed, so the run
+              POST carries positionMint (a fixed-position read set) instead
+              of re-running the discovery fan-out inside the request. When
+              the chip is unavailable, the original demo=1 hand-off stands —
+              the run view re-discovers, and honest typed failures surface
+              per the transport doctrine. SPEC §2 determinism makes the two
+              paths candidate-identical. */}
+          <Link
+            href={
+              demoCandidate.status === "available"
+                ? `/run?positionMint=${encodeURIComponent(demoCandidate.positionMint)}`
+                : "/run?demo=1"
+            }
+          >
+            Load the deterministic demo candidate
+          </Link>
         </Button>
         <p
           data-slot="demo-candidate"

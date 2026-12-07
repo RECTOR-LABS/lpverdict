@@ -79,6 +79,21 @@ describe("landing", () => {
   it("links the demo candidate into the run view", () => {
     render(<LandingPage />);
     const demo = screen.getByRole("link", { name: /load the deterministic demo candidate/i });
+    // Default state before the chip resolves: the original demo=1 hand-off.
+    expect(demo).toHaveAttribute("href", "/run?demo=1");
+  });
+
+  it("links the chip's rendered mint into the run view once available", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(true)));
+    render(<LandingPage />);
+    const demo = await screen.findByRole("link", { name: /load the deterministic demo candidate/i });
+    expect(demo).toHaveAttribute("href", `/run?positionMint=${encodeURIComponent(FIXTURE_MINT)}`);
+  });
+
+  it("falls back to the demo=1 hand-off when the chip is unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(false)));
+    render(<LandingPage />);
+    const demo = await screen.findByRole("link", { name: /load the deterministic demo candidate/i });
     expect(demo).toHaveAttribute("href", "/run?demo=1");
   });
 
