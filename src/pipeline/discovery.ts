@@ -87,8 +87,13 @@ export interface DiscoveryDeps {
   candidatePools(): Promise<PoolRanking[]>;
   /** §2.3 discovery mechanism: position mints discoverable in a whirlpool. */
   positionMints(poolAddress: string): Promise<string[]>;
-  /** §2.2 selection view of one candidate position (classifier-screened). */
-  readPosition(pool: PoolRanking, positionMint: string): Promise<DiscoveredPosition>;
+  /**
+   * §2.2 selection view of one candidate position (classifier-screened).
+   * Resolves `null` only when the position or its mint account is absent
+   * onchain (a dead candidate); transport, freshness and decode failures
+   * throw.
+   */
+  readPosition(pool: PoolRanking, positionMint: string): Promise<DiscoveredPosition | null>;
 }
 
 /**
@@ -211,8 +216,12 @@ export async function deterministicCandidate(deps: DiscoveryDeps): Promise<Candi
     const positions: DiscoveredPosition[] = [];
     const failedPositionMints: string[] = [];
     for (const [mintIndex, result] of settled.entries()) {
-      if (result.status === "fulfilled") positions.push(result.value);
-      else failedPositionMints.push(mints[mintIndex]);
+      // Only a dead account is trail data; a transport or decode failure is
+      // the typed failure the walk always surfaced — never silently
+      // reclassified as a dead read.
+      if (result.status === "rejected") throw result.reason;
+      if (result.value === null) failedPositionMints.push(mints[mintIndex]);
+      else positions.push(result.value);
     }
     if (positions.length === 0) {
       rejections.push({ poolAddress: pool.poolAddress, reason: "position_reads_failed", failedPositionMints });

@@ -563,18 +563,22 @@ export function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => str
       return rankings;
     },
     positionMints: async (poolAddress: string) => rpc.getPositionMintsByWhirlpool(poolAddress),
-    readPosition: async (pool: PoolRanking, positionMint: string): Promise<DiscoveredPosition> => {
+    readPosition: async (pool: PoolRanking, positionMint: string): Promise<DiscoveredPosition | null> => {
       const positionAccount = (await getPositionAddress(address(positionMint)))[0];
       const finalized = await rpc.getSlotFinalized();
       const read = await rpc.getMultipleAccountsSameSlot([positionAccount, positionMint]);
       rpc.assertSlotFresh(finalized, read.slot);
       const positionData = read.accounts[0];
       const mintData = read.accounts[1];
+      // A closed or raced position has no account data onchain — a dead
+      // candidate, not a transport failure: null, and discovery records the
+      // mint in its trail. Transport, freshness and decode failures stay
+      // loud.
       if (positionData === null) {
-        throw new Error(`candidate position ${positionMint} has no account on chain`);
+        return null;
       }
       if (mintData === null) {
-        throw new Error(`candidate position mint ${positionMint} has no account on chain`);
+        return null;
       }
       const position = decodePosition(sdkAccount(positionAccount, positionData)).data;
       if (position.whirlpool !== pool.poolAddress) {

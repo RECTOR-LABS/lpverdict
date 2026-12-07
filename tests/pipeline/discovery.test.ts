@@ -51,11 +51,7 @@ function fakeDeps(
   return {
     candidatePools: vi.fn(async () => pools),
     positionMints: vi.fn(async (poolAddress: string) => mintsByPool[poolAddress] ?? []),
-    readPosition: vi.fn(async (_pool: PoolRanking, mint: string) => {
-      const found = positions[mint];
-      if (found === undefined) throw new Error(`fixture has no position for mint ${mint}`);
-      return found;
-    }),
+    readPosition: vi.fn(async (_pool: PoolRanking, mint: string) => positions[mint] ?? null),
   };
 }
 
