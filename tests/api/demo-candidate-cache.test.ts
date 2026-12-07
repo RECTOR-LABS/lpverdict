@@ -1,7 +1,8 @@
 // Task 63 addendum: the demo-candidate route memoizes the last successful
-// payload for DEMO_CANDIDATE_TTL_MS. Honesty rests on §2 determinism: within
-// the TTL the cached payload IS the payload a fresh walk returns — the memo
-// exists to spare the Helius free tier, not to mask a changing answer.
+// payload for DEMO_CANDIDATE_TTL_MS and dedups concurrent cold/expired
+// walks. Honesty: §2 is deterministic same-inputs→same-output, so the memo
+// serves a deterministic walk over ≤10-min-old state — it exists to spare
+// the Helius free tier, not to mask a changing answer.
 // The discovery layer is mocked so the test counts walks, not RPC calls.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GET as DemoCandidateGet } from "@/app/api/demo-candidate/route";
@@ -17,9 +18,9 @@ vi.mock("@/app/api/_handler", async (original) => ({
   depsForRequest: () => ({ cg: {}, rpc: {}, nowUtc: () => "2026-12-07T00:00:00Z" }),
 }));
 
-// The route module reads its module-level memo at import time; the mocks
-// above must be registered before it loads, so the import stays dynamic
-// (vitest hoists vi.mock calls above static imports regardless of order).
+// The mocks must be registered before the route module loads (and its memo
+// state exists), so the per-test import in beforeEach stays dynamic —
+// vitest hoists vi.mock calls above static imports regardless of order.
 
 const WALKED = {
   ok: true,
@@ -78,5 +79,19 @@ describe("GET /api/demo-candidate TTL memo", () => {
     vi.setSystemTime(new Date("2026-12-07T00:01:00Z"));
     await GET(new Request("https://lpverdict.test/api/demo-candidate?scenario=demo"));
     expect(walk).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs one walk for concurrent cold GETs — the second joins the in-flight walk", async () => {
+    const { promise, resolve } = Promise.withResolvers<typeof WALKED>();
+    walk.mockImplementationOnce(() => promise);
+    const first = GET(demoRequest());
+    const second = GET(demoRequest());
+    expect(walk).toHaveBeenCalledTimes(1); // second call joined, no new walk
+    resolve(WALKED);
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(await b.json()).toEqual(await a.json());
+    expect(walk).toHaveBeenCalledTimes(1);
   });
 });

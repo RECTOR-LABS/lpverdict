@@ -19,15 +19,24 @@ export const maxDuration = 60;
 const DEMO_CANDIDATE_TTL_MS = 10 * 60 * 1000;
 
 /**
- * Last successful response payload, keyed by scenario ("" = live). Honest by
- * construction: `deterministicCandidate` is deterministic by name — within
- * the TTL the cached payload is the same mint a fresh walk would return, so
- * serving it saves the walk's CoinGecko/RPC quota (the Helius free tier is
- * the production bottleneck) without aging the landing chip beyond truth.
- * The ≤10-min-staleness label idea was WAIVED of record: §2 determinism
- * makes a ≤10-min-old result truthful, so the landing copy is unchanged.
+ * Last successful response payload, keyed by scenario ("" = live). Honest:
+ * §2 is deterministic same-inputs→same-output, so the memo serves a
+ * deterministic walk over ≤10-min-old state — a fresh walk minutes later
+ * sees moved volumes/positions and could pick another candidate, and the
+ * staleness-label idea was WAIVED of record on that basis (no landing copy
+ * change; the chip prints the selected mint without a freshness qualifier).
+ * Serving it also saves the walk's CoinGecko/RPC quota — the Helius free
+ * tier is the production bottleneck.
  */
 let memo: { scenario: string; payload: unknown; at: number } | null = null;
+
+/** A walk reduced to its response payload shape; `ok:false` is the honest typed no-candidate outcome. */
+type WalkOutcome =
+  | { ok: true; payload: { ok: true; candidate: Record<string, string>; rejections: unknown[] } }
+  | { ok: false; payload: { ok: false; failure: unknown } };
+
+/** Shared cold/expired walk, keyed like `memo`; dedups concurrent GETs so a landing burst runs one walk, not N (N walks on a rate-limited free tier mostly 503). */
+let inflight: { scenario: string; walked: Promise<WalkOutcome> } | null = null;
 
 export async function GET(request: Request): Promise<Response> {
   const scenario = new URL(request.url).searchParams.get("scenario") ?? "";
@@ -36,24 +45,40 @@ export async function GET(request: Request): Promise<Response> {
   }
   try {
     const deps = depsForRequest(request);
-    const walked = await deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc));
-    if (!walked.ok) {
-      return Response.json({ ok: false, failure: walked.failure });
+    let outcome: WalkOutcome;
+    if (inflight !== null && inflight.scenario === scenario) {
+      outcome = await inflight.walked;
+    } else {
+      const walked = deterministicCandidate(discoveryDeps(deps.cg, deps.rpc, deps.nowUtc)).then(
+        (result): WalkOutcome =>
+          result.ok
+            ? {
+                ok: true,
+                payload: {
+                  ok: true,
+                  candidate: {
+                    poolAddress: result.candidate.pool.poolAddress,
+                    positionMint: result.candidate.position.positionMint,
+                    activeShare: result.candidate.position.activeShare,
+                  },
+                  rejections: result.rejections,
+                },
+              }
+            : { ok: false, payload: { ok: false, failure: result.failure } },
+      );
+      inflight = { scenario, walked };
+      outcome = await walked;
     }
-    const payload = {
-      ok: true,
-      candidate: {
-        poolAddress: walked.candidate.pool.poolAddress,
-        positionMint: walked.candidate.position.positionMint,
-        activeShare: walked.candidate.position.activeShare,
-      },
-      rejections: walked.rejections,
-    };
-    memo = { scenario, payload, at: Date.now() };
-    return Response.json(payload);
+    if (!outcome.ok) {
+      return Response.json(outcome.payload);
+    }
+    memo = { scenario, payload: outcome.payload, at: Date.now() };
+    return Response.json(outcome.payload);
   } catch (error) {
     // Transport failures (typed 503) and internal errors are never cached —
     // only a successful walk primes the memo.
     return errorResponse(error);
+  } finally {
+    inflight = null;
   }
 }
