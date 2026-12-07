@@ -40,6 +40,9 @@ function literalAddress(seed: number): string {
 
 const OWNER = literalAddress(9);
 
+/** The holder TOKEN ACCOUNT largestAccounts names; its owner is the wallet. */
+const HOLDER_ACCOUNT = literalAddress(90);
+
 /* The synthesized SDK-comparison blob seeds the whole scenario world. */
 const FIXTURE = JSON.parse(
   readFileSync(new URL("../../fixtures/sdk-comparison/position-fixture.json", import.meta.url), "utf8"),
@@ -230,6 +233,14 @@ function dayCandleStem(pool: string): string {
 
 /* ───────────────── rpc manifest ───────────────── */
 
+function holderAccountBlob(): Uint8Array {
+  const bytes = new Uint8Array(82);
+  bytes.set(getAddressEncoder().encode(address(POSITION_MINT)), 0);
+  bytes.set(getAddressEncoder().encode(address(OWNER)), 32);
+  bytes[64] = 1;
+  return bytes;
+}
+
 function accountFrame(blob: Uint8Array, slot: number, owner: string): unknown {
   return { slot, data: b64(blob), owner };
 }
@@ -255,7 +266,7 @@ function writeScenarioWorld(root: string): void {
     ],
     prioritizationFees: Array.from({ length: 8 }, () => ({ prioritizationFee: 200_000 })),
     balances: { [OWNER]: [BigInt(1_000_000_000)] },
-    largestAccounts: { [POSITION_MINT]: [{ address: OWNER, amount: "1" }] },
+    largestAccounts: { [POSITION_MINT]: [{ address: HOLDER_ACCOUNT, amount: "1" }] },
     positionMints: { [POOL]: [POSITION_MINT], [TRAIL_POOL_ADDRESS]: [] },
     accounts: {
       [POSITION_ACCOUNT]: [
@@ -288,6 +299,7 @@ function writeScenarioWorld(root: string): void {
         accountFrame(base64Bytes(FIXTURE.blobs.rewardVault), pass2, TOKEN_PROGRAM),
       ],
       [OWNER_ATA]: [accountFrame(base64Bytes(FIXTURE.blobs.ownerAta), pass1, TOKEN_PROGRAM)],
+      [HOLDER_ACCOUNT]: [accountFrame(holderAccountBlob(), pass1, TOKEN_PROGRAM)],
       [OWNER]: [accountFrame(new Uint8Array(0), pass1, SYSTEM_PROGRAM)],
       ...Object.fromEntries(
         TICK_ARRAY_ADDRESSES.map((addr, i) => [

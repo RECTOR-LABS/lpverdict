@@ -30,6 +30,9 @@ function literalAddress(seed: number): string {
 
 const OWNER = literalAddress(9);
 
+/** The holder TOKEN ACCOUNT largestAccounts names; its owner is the wallet. */
+const HOLDER_ACCOUNT = literalAddress(90);
+
 /* The synthesized SDK-comparison blob seeds the whole scenario world. */
 const FIXTURE = JSON.parse(
   readFileSync(new URL("../../fixtures/sdk-comparison/position-fixture.json", import.meta.url), "utf8"),
@@ -222,6 +225,14 @@ function dayCandleStem(pool: string): string {
 
 /* ───────────────── rpc manifest ───────────────── */
 
+function holderAccountBlob(): Uint8Array {
+  const bytes = new Uint8Array(82);
+  bytes.set(getAddressEncoder().encode(address(POSITION_MINT)), 0);
+  bytes.set(getAddressEncoder().encode(address(OWNER)), 32);
+  bytes[64] = 1;
+  return bytes;
+}
+
 function accountFrame(blob: Uint8Array, slot: number, owner: string): unknown {
   return { slot, data: b64(blob), owner };
 }
@@ -241,7 +252,7 @@ function writeRobustScenario(root: string): void {
     feesForMessage: [{ lamports: 5000, slotContext: pass1 }],
     prioritizationFees: Array.from({ length: 8 }, () => ({ prioritizationFee: 200_000 })),
     balances: { [OWNER]: [BigInt(1_000_000_000)] },
-    largestAccounts: { [POSITION_MINT]: [{ address: OWNER, amount: "1" }] },
+    largestAccounts: { [POSITION_MINT]: [{ address: HOLDER_ACCOUNT, amount: "1" }] },
     positionMints: { [POOL]: [POSITION_MINT], [TRAIL_POOL_ADDRESS]: [] },
     accounts: {
       [POSITION_ACCOUNT]: [
@@ -259,6 +270,7 @@ function writeRobustScenario(root: string): void {
       [REWARD_MINT]: [accountFrame(base64Bytes(FIXTURE.blobs.rewardMint), pass1, TOKEN_PROGRAM), accountFrame(base64Bytes(FIXTURE.blobs.rewardMint), pass2, TOKEN_PROGRAM)],
       [REWARD_VAULT]: [accountFrame(base64Bytes(FIXTURE.blobs.rewardVault), pass1, TOKEN_PROGRAM), accountFrame(base64Bytes(FIXTURE.blobs.rewardVault), pass2, TOKEN_PROGRAM)],
       [OWNER_ATA]: [accountFrame(base64Bytes(FIXTURE.blobs.ownerAta), pass1, TOKEN_PROGRAM)],
+      [HOLDER_ACCOUNT]: [accountFrame(holderAccountBlob(), pass1, TOKEN_PROGRAM)],
       [OWNER]: [accountFrame(new Uint8Array(0), pass1, SYSTEM_PROGRAM)],
       ...Object.fromEntries(
         TICK_ARRAY_ADDRESSES.map((addr, i) => [
@@ -321,7 +333,7 @@ function writeSparseScenario(root: string): void {
     feesForMessage: [{ lamports: 5000, slotContext: 100 }],
     prioritizationFees: Array.from({ length: 8 }, () => ({ prioritizationFee: 200_000 })),
     balances: { [OWNER]: [BigInt(1_000_000_000)] },
-    largestAccounts: { [POSITION_MINT]: [{ address: OWNER, amount: "1" }] },
+    largestAccounts: { [POSITION_MINT]: [{ address: HOLDER_ACCOUNT, amount: "1" }] },
     accounts: {
       [POSITION_ACCOUNT]: [accountFrame(base64Bytes(FIXTURE.blobs.position), 100, PINNED_PROGRAM)],
       [POOL]: [accountFrame(base64Bytes(FIXTURE.blobs.whirlpool), 100, PINNED_PROGRAM)],
@@ -331,6 +343,7 @@ function writeSparseScenario(root: string): void {
       [REWARD_MINT]: [accountFrame(base64Bytes(FIXTURE.blobs.rewardMint), 100, TOKEN_PROGRAM)],
       [REWARD_VAULT]: [accountFrame(base64Bytes(FIXTURE.blobs.rewardVault), 100, TOKEN_PROGRAM)],
       [OWNER_ATA]: [accountFrame(base64Bytes(FIXTURE.blobs.ownerAta), 100, TOKEN_PROGRAM)],
+      [HOLDER_ACCOUNT]: [accountFrame(holderAccountBlob(), 100, TOKEN_PROGRAM)],
       [OWNER]: [accountFrame(new Uint8Array(0), 100, SYSTEM_PROGRAM)],
       ...Object.fromEntries(
         TICK_ARRAY_ADDRESSES.map((addr, i) => [
@@ -369,7 +382,10 @@ function writeRejectedScenario(root: string): void {
   mkdirSync(path.join(dir, "rpc"), { recursive: true });
   const manifest = {
     slots: [100],
-    largestAccounts: { [POSITION_MINT]: [{ address: OWNER, amount: "1" }] },
+    largestAccounts: { [POSITION_MINT]: [{ address: HOLDER_ACCOUNT, amount: "1" }] },
+    accounts: {
+      [HOLDER_ACCOUNT]: [accountFrame(holderAccountBlob(), 100, TOKEN_PROGRAM)],
+    },
   };
   writeFileSync(path.join(dir, "rpc", "world.json"), JSON.stringify(manifest, (_, v: unknown) => (typeof v === "bigint" ? (v as bigint).toString() : v)));
   writeFileSync(path.join(dir, "now-utc.json"), JSON.stringify({ nowUtc: new Date(BASE_MS).toISOString() }));

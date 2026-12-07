@@ -41,6 +41,9 @@ function literalAddress(seed: number): string {
 
 const OWNER = literalAddress(9);
 
+/** The holder TOKEN ACCOUNT largestAccounts names; its owner is the wallet. */
+const HOLDER_ACCOUNT = literalAddress(90);
+
 /* The synthesized SDK-comparison blob seeds the whole scenario world. */
 const FIXTURE = JSON.parse(
   readFileSync(new URL("../../fixtures/sdk-comparison/position-fixture.json", import.meta.url), "utf8"),
@@ -206,6 +209,14 @@ function writeCgCache(root: string): void {
 
 /* ───────────────── rpc manifests ───────────────── */
 
+function holderAccountBlob(): Uint8Array {
+  const bytes = new Uint8Array(82);
+  bytes.set(getAddressEncoder().encode(address(POSITION_MINT)), 0);
+  bytes.set(getAddressEncoder().encode(address(OWNER)), 32);
+  bytes[64] = 1;
+  return bytes;
+}
+
 function accountFrame(blob: Uint8Array, slot: number, owner: string): unknown {
   return { slot, data: Buffer.from(blob).toString("base64"), owner };
 }
@@ -255,7 +266,7 @@ function writeScenarioWorld(root: string, name: string, options: ScenarioOptions
     ],
     prioritizationFees: Array.from({ length: 8 }, () => ({ prioritizationFee: 200_000 })),
     balances: { [OWNER]: [BigInt(1_000_000_000)] },
-    largestAccounts: { [POSITION_MINT]: [{ address: OWNER, amount: "1" }] },
+    largestAccounts: { [POSITION_MINT]: [{ address: HOLDER_ACCOUNT, amount: "1" }] },
     accounts: {
       [POSITION_ACCOUNT]: positionFrames.map((frame) => accountFrame(frame.blob, frame.slot, PINNED_PROGRAM)),
       [POOL]: [accountFrame(poolBlob, 100, PINNED_PROGRAM), accountFrame(poolBlob, 200, PINNED_PROGRAM)],
@@ -280,6 +291,7 @@ function writeScenarioWorld(root: string, name: string, options: ScenarioOptions
         accountFrame(base64Bytes(FIXTURE.blobs.rewardVault), 200, TOKEN_PROGRAM),
       ],
       [OWNER_ATA]: [accountFrame(base64Bytes(FIXTURE.blobs.ownerAta), 100, TOKEN_PROGRAM)],
+      [HOLDER_ACCOUNT]: [accountFrame(holderAccountBlob(), 100, TOKEN_PROGRAM)],
       [OWNER]: [accountFrame(new Uint8Array(0), 100, SYSTEM_PROGRAM)],
       ...Object.fromEntries(
         TICK_ARRAY_ADDRESSES.map((addr, i) => [
