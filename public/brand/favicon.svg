@@ -9,5 +9,5 @@
     }
   </style>
   <rect class="ground" width="24" height="24" rx="3"/>
-  <g transform="translate(0,0) scale(1)"><path d="M2,2h3v20h-3Z M5,2h2v3h-2Z M5,19h2v3h-2Z M19,2h3v20h-3Z M17,2h2v3h-2Z M17,19h2v3h-2Z M9,9h6v6h-6Z" class="ink"/></g>
+  <g transform="translate(0,0) scale(1)"><path class="ink" d="M2,2h3v20h-3Z M5,2h2v3h-2Z M5,19h2v3h-2Z M19,2h3v20h-3Z M17,2h2v3h-2Z M17,19h2v3h-2Z M9,9h6v6h-6Z"/></g>
 </svg>

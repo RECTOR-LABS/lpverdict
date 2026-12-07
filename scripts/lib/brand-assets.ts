@@ -131,22 +131,35 @@ function renderPng(svg: string): Buffer {
 }
 
 /** The approved mark's exact path data, scaled as-is onto a pixel canvas. */
-function markGroup(px: number, markScale: number, ink: string): string {
-  const unit = (px / 24) * markScale;
-  const offset = (px * (1 - markScale)) / 2;
-  return `<g transform="translate(${offset},${offset}) scale(${unit})"><path d="${MARK_PATH_DATA}" fill="${ink}"/></g>`;
+function markGroup(px: number, unit: number, pathAttrs: string): string {
+  const offset = (px - 24 * unit) / 2;
+  return `<g transform="translate(${offset},${offset}) scale(${unit})"><path ${pathAttrs} d="${MARK_PATH_DATA}"/></g>`;
 }
 
 /**
- * Icon raster: full-bleed terminal ground, mark scaled as-is. Maskable PWA
- * sizes keep the mark at 75% (inside the 80% safe circle, integer unit grid
- * at both 192 and 512); favicon-scale tiles round with the minimal-radius
+ * Pixel-per-unit scales for the mark inside the icon canvases, chosen so the
+ * mark's inked extremes clear the masks that crop these icons: maskable PWA
+ * icons must survive the 80%-diameter safe circle (radius 0.4 × size), and
+ * iOS applies its own rounded-corner mask to apple-touch icons. The mark's
+ * inked extreme is its bar-end corner at √200 ≈ 14.142 mark units from the
+ * mark center, so the ink radius on canvas is 14.142 × unit pixels; at 5
+ * px/unit that is 70.7px (≤ 72px safe radius at 180/192) and at 13 px/unit
+ * 183.8px (≤ 204.8px at 512). `tests/ui/brand.test.ts` derives these radii
+ * from the mark geometry and asserts containment.
+ */
+export const MARK_UNIT_SCALES: Record<number, number> = { 180: 5, 192: 5, 512: 13 };
+
+/**
+ * Icon raster: full-bleed terminal ground, mark scaled as-is at the given
+ * pixel-per-unit scale. Maskable PWA sizes and apple-touch use the inset
+ * scales above (maskable safe circle, iOS corner rounding); favicon-scale
+ * tiles render the mark full-canvas and round with the minimal-radius
  * register (3 units of 24 ≈ 2px at 16px).
  */
-function iconSvg(px: number, markScale: number, rxUnits: number): string {
+function iconSvg(px: number, unit: number, rxUnits: number): string {
   const rx = (rxUnits * px) / 24;
   const rect = rx > 0 ? `<rect width="${px}" height="${px}" rx="${rx}" fill="${GROUND}"/>` : `<rect width="${px}" height="${px}" fill="${GROUND}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${rect}${markGroup(px, markScale, INK)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${rect}${markGroup(px, unit, `fill="${INK}"`)}</svg>`;
 }
 
 /** Adaptive SVG favicon: dark terminal pair by default, light pair on light tab bars. */
@@ -162,7 +175,7 @@ function faviconSvg(): string {
     }
   </style>
   <rect class="ground" width="24" height="24" rx="3"/>
-  ${markGroup(24, 1, "inherit").replace('fill="inherit"', 'class="ink"')}
+  ${markGroup(24, 1, 'class="ink"')}
 </svg>
 `;
 }
@@ -224,15 +237,15 @@ export async function buildBrandAssets(): Promise<Record<string, Buffer>> {
   try {
     const entry16 = join(tmp, "icon-16.png");
     const entry32 = join(tmp, "icon-32.png");
-    writeFileSync(entry16, renderPng(iconSvg(16, 1, 3)));
-    writeFileSync(entry32, renderPng(iconSvg(32, 1, 3)));
+    writeFileSync(entry16, renderPng(iconSvg(16, 16 / 24, 3)));
+    writeFileSync(entry32, renderPng(iconSvg(32, 32 / 24, 3)));
     const ico = await pngToIco([entry16, entry32]);
     return {
       "public/brand/favicon.svg": favicon,
       "public/favicon.ico": ico,
-      "public/apple-touch-icon.png": renderPng(iconSvg(180, 1, 0)),
-      "public/pwa-192.png": renderPng(iconSvg(192, 0.75, 0)),
-      "public/pwa-512.png": renderPng(iconSvg(512, 0.75, 0)),
+      "public/apple-touch-icon.png": renderPng(iconSvg(180, MARK_UNIT_SCALES[180], 0)),
+      "public/pwa-192.png": renderPng(iconSvg(192, MARK_UNIT_SCALES[192], 0)),
+      "public/pwa-512.png": renderPng(iconSvg(512, MARK_UNIT_SCALES[512], 0)),
       "public/brand/og-image.png": renderPng(ogImageSvg()),
       "public/brand/readme-badge.svg": badge,
     };

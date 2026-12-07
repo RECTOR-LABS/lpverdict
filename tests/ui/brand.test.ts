@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BRAND_ASSET_PATHS, buildBrandAssets } from "../../scripts/lib/brand-assets";
+import { BRAND_ASSET_PATHS, MARK_UNIT_SCALES, buildBrandAssets } from "../../scripts/lib/brand-assets";
 
 /**
  * Task 61 brand deliverables (SPEC-UIUX §1b deliverable set, derived from the
@@ -64,6 +64,78 @@ function icoEntrySizes(bytes: Buffer, label: string): number[] {
   return sizes.sort((a, b) => a - b);
 }
 
+/**
+ * Ink bounding box in mark units, scanned from the rectilinear path data
+ * (M/h/v/Z — the approved mark's only commands; anything else fails loudly).
+ * The mark's segments are axis-aligned, so the endpoints bound every inked
+ * point.
+ */
+function inkBboxUnits(d: string): { minX: number; minY: number; maxX: number; maxY: number } {
+  const tokens = d.match(/[MmHhVvZz]|-?\d+(?:\.\d+)?/g) ?? [];
+  let x = 0;
+  let y = 0;
+  let subpathX = 0;
+  let subpathY = 0;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const visit = (px: number, py: number) => {
+    minX = Math.min(minX, px);
+    minY = Math.min(minY, py);
+    maxX = Math.max(maxX, px);
+    maxY = Math.max(maxY, py);
+  };
+  for (let i = 0; i < tokens.length; ) {
+    const token = tokens[i];
+    if (token === "M") {
+      x = Number(tokens[i + 1]);
+      y = Number(tokens[i + 2]);
+      subpathX = x;
+      subpathY = y;
+      i += 3;
+    } else if (token === "h") {
+      x += Number(tokens[i + 1]);
+      i += 2;
+    } else if (token === "v") {
+      y += Number(tokens[i + 1]);
+      i += 2;
+    } else if (token === "Z" || token === "z") {
+      x = subpathX;
+      y = subpathY;
+      i += 1;
+    } else {
+      throw new Error(`unsupported path token "${token}" in mark geometry`);
+    }
+    visit(x, y);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+/**
+ * Radius (px) of the farthest inked point from the icon canvas center when
+ * the 24-unit mark renders at `unit` pixels per unit. This is the number the
+ * maskable safe circle (0.4 × size) and iOS corner rounding crop against.
+ */
+function inkRadiusPx(
+  bbox: { minX: number; minY: number; maxX: number; maxY: number },
+  size: number,
+  unit: number,
+): number {
+  const offset = (size - 24 * unit) / 2;
+  const corners: Array<[number, number]> = [
+    [bbox.minX, bbox.minY],
+    [bbox.maxX, bbox.minY],
+    [bbox.minX, bbox.maxY],
+    [bbox.maxX, bbox.maxY],
+  ];
+  return Math.max(
+    ...corners.map(([cx, cy]) =>
+      Math.hypot(offset + cx * unit - size / 2, offset + cy * unit - size / 2),
+    ),
+  );
+}
+
 describe("brand deliverables (Task 61, SPEC-UIUX §1b)", () => {
   it("every deliverable exists at its exact path", () => {
     for (const rel of BRAND_ASSET_PATHS) {
@@ -117,6 +189,29 @@ describe("brand deliverables (Task 61, SPEC-UIUX §1b)", () => {
     for (const d of lockupPaths) {
       expect(badge).toContain(d);
     }
+  });
+
+  it("maskable and apple insets keep the inked extremes inside the safe circle", () => {
+    const mark = readFileSync(join(ROOT, "public/brand/lpverdict-mark.svg"), "utf8");
+    const d = / d="([^"]+)"/.exec(mark)?.[1];
+    expect(d, "mark path data").toBeTruthy();
+    const bbox = inkBboxUnits(d ?? "");
+    for (const [size, unit] of Object.entries(MARK_UNIT_SCALES)) {
+      const px = Number(size);
+      expect(
+        inkRadiusPx(bbox, px, unit),
+        `${px}px icon inks beyond the 80%-diameter safe radius (${0.4 * px}px)`,
+      ).toBeLessThanOrEqual(0.4 * px);
+    }
+  });
+
+  it("the containment math flags the retired 0.75-canvas-scale insets", () => {
+    // Regression guard: the exact geometry that shipped in the first round
+    // (16 px/unit at 512 = markScale 0.75) must read as an overflow.
+    const mark = readFileSync(join(ROOT, "public/brand/lpverdict-mark.svg"), "utf8");
+    const d = / d="([^"]+)"/.exec(mark)?.[1] ?? "";
+    expect(inkRadiusPx(inkBboxUnits(d), 512, 16)).toBeGreaterThan(0.4 * 512);
+    expect(inkRadiusPx(inkBboxUnits(d), 192, 6)).toBeGreaterThan(0.4 * 192);
   });
 
   it("every raster is byte-deterministic from the committed generator", async () => {
