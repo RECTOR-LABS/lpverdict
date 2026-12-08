@@ -8,6 +8,7 @@
 
 import { deterministicCandidate } from "@/pipeline/discovery";
 import { discoveryDeps } from "@/pipeline/engine";
+import { demoCandidateTtlMs } from "@/lib/demo-candidate-ttl";
 import { depsForRequest, errorResponse } from "../_handler";
 
 export const runtime = "nodejs";
@@ -15,8 +16,8 @@ export const runtime = "nodejs";
 // snapshot); it gets the same declared ceiling as POST /api/verdict.
 export const maxDuration = 60;
 
-/** Memo TTL for the last successful demo payload (10 minutes, const). */
-const DEMO_CANDIDATE_TTL_MS = 10 * 60 * 1000;
+/** Memo TTL for the last successful demo payload (env-gated; default 10 min). */
+const DEMO_CANDIDATE_TTL_MS = demoCandidateTtlMs();
 
 /**
  * Last successful response payload, keyed by scenario ("" = live). Honest:
