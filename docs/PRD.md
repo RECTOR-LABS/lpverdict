@@ -20,7 +20,10 @@ The gap is specific and unfilled: an auditable, all-in action verdict for an exi
 
 ## 2. Target users
 
-**Primary:** an actively managing Solana LP who holds one or a few Orca Whirlpool CLMM positions and checks them weekly. They want a defensible answer, not a dashboard: exact units, protocol-confirmed fees, baselines they can verify, costs they can see, and a recommendation they can audit via a hash-linked receipt. They are comfortable with wallets and position NFTs; they are not requiring a fund's tooling.
+**Primary:** an actively managing Solana LP who holds one or a few Orca Whirlpool CLMM positions and checks them weekly. They want a defensible answer, not a dashboard. Two readers are served by the same surfaces, layered:
+
+- **The reading surface (layer 1, default).** A non-expert — an LP who is comfortable with wallets and position NFTs but not with fund tooling — gets the answer in plain words: what this position's economics are, what the recommendation is (or why none is issued), and what was checked. Every verdict, arm, and failure leads with a human sentence derived from the same typed state the code renders; codes, hashes, and raw fields are one click down, never the primary content.
+- **The evidence surface (layer 2, one interaction away).** The researcher — including the primary user auditing a recommendation — opens a disclosure or the evidence page for the exact units, protocol-confirmed fee sources, model parameters, typed reasons, `evaluationHash`/`verdictHash`, and the hash-linked receipt. Nothing a reader needs to verify is unreachable; it is simply not the first thing shown.
 
 **Secondary (explicitly not the judge path):** LPs evaluating positions on other venues or vault-owned positions (production expansion), and integrators — wallets and ecosystem surfaces that would embed a "position health" verdict (growth phase, see §7).
 
@@ -155,7 +158,7 @@ The explicit backlog is the MVP list itself — what still makes the slice an MV
 |---|---|---|
 | Fee-only income on reward-bearing pools biases verdicts toward EXIT | Product truth | Mitigated in-slice: emissions modeled from onchain reward state, pro-rata by LP share, folded into every arm (DR-3/ADR-6). Disclosure only when reward state is unknown/unsupported; `REWARD_VALUATION_UNSUPPORTED` never becomes a recommendation. Never silently inherit. |
 | Demo lands on an out-of-range single-token position → rebalance arm honestly infeasible | Demo shape | Accepted and staged: `REBALANCE_INFEASIBLE_RESIDUAL` is a first-class storyboard outcome; recommendation derives from remaining arms. |
-| Field of ~49 submissions includes LP-planner clones; judge pattern-matches LPVerdict to a dashboard | Competitive | First-screen positioning ("not a planner, not a screener"), receipt-hash visibility, typed-failure legend. |
+| Field of ~49 submissions includes LP-planner clones; judge pattern-matches LPVerdict to a dashboard | Competitive | First-screen positioning in plain words ("not a planner, not a screener"), the plain sentence that the verdict comes with a tamper-evident receipt, and the hash-linked trace one click away — a dashboard shows numbers; LPVerdict shows a receipt you can open and verify. Typed-failure legend unchanged. |
 | Day-1 gates fail (OHLCV lag/coverage/retention, discovery filter support, orientation reconciliation) | Data availability | Fail closed: re-target before Day 7 or run the honestly infeasible rebalance arm; `UNCERTAIN` never becomes WAIT. |
 | Analyst access ends 31 December; quota exhaustion mid-run | Operational | Start/end quota telemetry, per-run call ceilings, caching, bounded pagination; no hidden assumptions about access duration. |
 | Judge cannot run locally without keys/RPC | Judge path | Hosted demo is primary; README run second; keyless replay claimed only under verified fixture terms (ADR-9). |

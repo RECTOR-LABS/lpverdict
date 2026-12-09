@@ -4,8 +4,8 @@ Scope: information architecture, user flows, screen inventory, uncertainty and p
 
 ## 1. Design principles
 
-1. **Verdict first.** The first screen must communicate "position NFT in → audited action verdict + receipt hash out" before any chart appears. The judge's first thirty seconds decide whether LPVerdict is filed under "another LP dashboard"; the landing view kills that pattern-match explicitly: headline states the product, one line states it is not a planner and not a screener, and the input affordance is the hero.
-2. **Rigor is visible.** Sources, slots, timestamps, tolerance thresholds and measured coverage render beside the numbers they justify. Failure states are presented as the product working (typed, actionable screens), not as breakage.
+1. **Verdict first.** The first screen must communicate, in plain words, "position NFT in → audited action verdict, with a receipt you can open" before any chart appears. The judge's first thirty seconds decide whether LPVerdict is filed under "another LP dashboard"; the landing view kills that pattern-match explicitly: headline states the product, one line states it is not a planner and not a screener, and the input affordance is the hero. The receipt hashes themselves live one click down (see "Reader-first hierarchy" below).
+2. **Rigor is visible.** Sources, slots, timestamps, tolerance thresholds and measured coverage render beside the numbers they justify — in the evidence layer where they are machine-coded, at layer 1 where they are human-readable facts a reader can interpret. Failure states are presented as the product working (typed, actionable screens), not as breakage.
 3. **Nothing is color-only.** Every state carries text + icon; charts carry text alternatives.
 4. **Inspection never looks like execution.** The one simulation is framed, labeled and disclaimed as a read-only annotation on every surface it touches.
 5. **Uncertainty is legible.** `UNCERTAIN` and per-arm infeasibility are first-class content, not small print.
@@ -66,6 +66,26 @@ Scope: information architecture, user flows, screen inventory, uncertainty and p
 
 **Build timing.** Assets are produced at the implementation phase and must exist before demo recording — the og-image and favicon set ship with the production deploy on https://lpverdict.rectorspace.com, and the README badge goes in with the final README. No assets are generated at the docs phase.
 
+## 1c. Reader-first hierarchy
+
+LPVerdict is read in two layers. **Layer 1 — the reading surface** is the default view: a non-expert answers, in ten seconds, what this product is, whether any verdict exists right now, and if not, why not. **Layer 2 — the evidence surface** is one interaction down (a disclosure, a link, or a lower section): the researcher's material.
+
+Rules shared across the Long Tail lanes (binding here; normative source: `.long-tail-review/2026-12-09-two-layer-reader-design.md`):
+
+1. **Summary first.** Every front door opens with a one-line summary derived from the typed states. For LPVerdict's landing this is the product statement plus the honest chip state (§4 screen 1) — no new data read feeds layer 1.
+2. **A human sentence per item.** Each verdict hero, arm card, and failure screen leads with what happened in plain words, derived from the same enum state the code already renders — no new state, no new claim.
+3. **The dividing line.** Machine-coded material moves to layer 2: enum code strings, hashes (`evaluationHash`, `verdictHash`, `inspectReceiptHash`), raw RPC fields, call budgets/counts. Human-readable evidence stays at layer 1: labeled charts and numbers a reader can interpret, the income split, per-arm plain reasons, the stress heat table, attribution, honesty banners.
+4. **Codes live only in layer 2.** An enum code string (`REWARD_VALUATION_UNSUPPORTED`, `REBALANCE_INFEASIBLE_FUNDS`, …) renders only inside its disclosure or evidence view, verbatim with its §5 plain-language legend. Layer 1 carries the plain label with icon + color. Carve-out: the §5 verdict vocabulary itself — WAIT / REBALANCE / REDUCE / EXIT / `UNCERTAIN` — is the reader-facing label, not a code; the verdict slot keeps it verbatim at full prominence (rule 8, screen 7).
+5. **Reader vocabulary.** Layer 1 speaks reader language; layer 2 keeps the exact internal names. E.g. layer 1 says "this verdict comes with a tamper-evident receipt"; layer 2 shows `verdictHash`. The §5 legend table is the vocabulary bridge and stays at layer 2's first click.
+6. **Status is never color-only** (principle 3 stands): icon + plain label + color.
+7. **Telemetry leaves the reading surfaces.** Call budgets and counts stay on the evidence surface (`/evidence/{snapshotId}`), off the landing and the verdict view.
+8. **Honesty is not softened.** A blocked arm says blocked in plain words; `UNCERTAIN` keeps the verdict slot at full prominence; synthetic/inspection labels stay visible at layer 1; attribution stays wherever data shows.
+9. **Precedence.** Where an earlier line of this spec puts machine-coded material (hashes, codes, RPC fields) in the first view, this section supersedes it and moves that material to layer 2. Where an earlier line requires human-readable evidence — charts, income splits, plain reasons, honesty banners — it stands. [`SPEC-BE.md`](SPEC-BE.md) is never superseded by this section: its machine-readable statuses are the source layer 1 reads from.
+
+The inspect card, evidence page, and replay page are layer 2 by nature — unchanged in content, gaining nothing and losing nothing.
+
+
+
 ## 2. Information architecture
 
 ```
@@ -95,13 +115,13 @@ Single-column mobile layout is the default composition — judges open demo link
 
 | # | Screen | Purpose | Required content |
 |---|---|---|---|
-| 1 | Landing | Input + positioning | One-line product statement; "not a planner, not a screener"; mint input; "load the deterministic demo candidate"; typed-rejection legend link; footer disclaimer; CoinGecko attribution where any market data is previewed |
+| 1 | Landing | Input + positioning | First screen answers, in text only and without any new data read: the one-line product statement; "not a planner, not a screener"; and the plain line "Nothing is evaluated until you load a position — the verdict is computed for the position you choose, with its evidence." The demo chip carries its two honest states as plain labels: available — "A demo position is ready — one click gives its verdict"; unavailable — "No demo position is ready right now — paste a position mint to evaluate your own." When the demo is unavailable, its typed reason (e.g. the typed 503 state) renders in the chip's disclosure, one layer down. Mint input; typed-rejection legend link; footer disclaimer; CoinGecko attribution where any market data is previewed. Receipt hashes render one layer down, not on the first screen |
 | 2 | Import rejection | Class (i) states | One screen per typed reason (non-Orca, adaptive-fee, Splash/full-range, vault-owned, PositionBundle, non-transferable, unsupported extension, owner mismatch, non-Orca protocol); what a valid input looks like; back to input |
 | 3 | Pipeline progress | Preflight → snapshot → gates | Stage list with measured values as they arrive (slots, fetch ages, OHLCV lag, coverage); bounded-deadline progress; internal retry loops shown as loop progress, never as errors |
 | 4 | Terminal failure | Class (ii) states | One screen per typed failure (`SNAPSHOT_UNSTABLE`, `STALE_SOURCE`, `DATA_COVERAGE_INSUFFICIENT`, `INSUFFICIENT_HISTORY`, `ANOMALY_UNSUPPORTED`, `DISCOVERY_UNSUPPORTED`, `REWARD_VALUATION_UNSUPPORTED`, `POOL_PRICE_MISMATCH`, `CURSOR_FAILURE`): gate, measured value vs threshold, next step |
 | 5 | Current economics | Observed state | Token A/B amounts and %, pool price and range bounds, in-range/out-of-range state, protocol-confirmed fees owed, principal and total value in quote units, active-liquidity share, pool reserve, position-derived inventory, optional declared top-up, policy flags; every value unit-labeled and source-labeled; no projected fee mixed into observed fields |
 | 6 | Scenario economics | Forward scenarios | Seven-day (or disclosed fallback) horizon; volume scenarios; per-cell income split into fees and rewards; price-in-range interval chart with inside/outside/straddling/missing rendering; anomaly sample provenance; "LVR not included" when suppressed; evidence drawer per cell (price, volume q, TIR level, coverage c, cost k, endpoint eligibility) |
-| 7 | Action comparison | The verdict | Outcome label + confidence as text + icon; arms × paired core cells Δ table; per-arm **income split (fees line, rewards line)** with disclosed exclusion and typed reason when a reward is unmodeled; WAIT always present; HODL and passive-LP baselines; stress heat strip + text table; failing cells listed for conditional REBALANCE; per-arm reasons and warnings **inside** the arm's row/card; `evaluationHash`/`verdictHash` |
+| 7 | Action comparison | The verdict | The verdict hero: the outcome label in the slot stays verbatim (WAIT / UNCERTAIN doctrine unchanged) with a plain sentence above it saying what the verdict means and that it comes with a tamper-evident receipt; the hero's hashes render in a one-click disclosure. Arms resolve side-by-side as today, each card leading with a plain sentence before its chart; per-arm hashes and RPC fields move into the card's one-click detail; per-arm **income split (fees line, rewards line)** with disclosed exclusion stays visible at layer 1 with its typed reason legend when a reward is unmodeled; WAIT always present; HODL and passive-LP baselines; stress heat strip with a plain caption + text table; failing cells listed for conditional REBALANCE; per-arm reasons and warnings inside the arm's row/card; `evaluationHash`/`verdictHash` one click down (evidence/receipt view) |
 | 8 | Inspection receipt | The one simulation | Annotated action row; logs, units, fees, token deltas, slot; adjacent verbatim disclaimer; `inspectReceiptHash`; `INSPECT_EXIT` labeled "inspection only — not a recommendation" |
 | 9 | Replay | Reproducibility | Stored receipt, "replay" banner, unchanged hashes, model version |
 | 10 | Evidence | Provenance | Source manifest: endpoints called with timestamps/cursors, RPC context slots, attribution metadata, `excludedComponents`; no secrets |
@@ -160,4 +180,4 @@ The SPEC's §15 storyboard is the literal UI script: these screens, this order, 
 | 2:25–2:50 | Replay of the stored snapshot: unchanged `verdictHash`; change one volume or cost assumption: new hash. Point at one known-answer test and one independent SDK check; inspection receipt hash shown separate. |
 | 2:50–3:00 | Restate: reproducible economics, visible risk, inspect-only simulation, no profit claim, no funds moved. |
 
-**Judge's first thirty seconds (screen requirement, not just video):** the landing and early pipeline screens must establish "position NFT in → audited action verdict + receipt hash out" before any chart appears — the product statement, the not-a-planner/not-a-screener line, and the hash-visible receipt framing lead the composition.
+**Judge's first thirty seconds (screen requirement, not just video):** the landing and early pipeline screens must establish, in plain words, "position NFT in → audited action verdict, with a receipt you can open" before any chart appears — the product statement, the not-a-planner/not-a-screener line, the plain nothing-evaluated-until-you-load line, and the receipt framing in plain words lead the composition; the hashes themselves are one click down (§1c).
