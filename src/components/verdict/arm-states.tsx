@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/tremor/badge";
+import { armStateLegendLine, armStatePlainLabel } from "@/components/verdict/copy";
 import type { Action, ArmEconomics, PerArmReason, ReceiptWarning } from "@/schema/receipt";
 
 /**
@@ -40,17 +41,29 @@ export function ArmStates({
 }) {
   if (reasons.length === 0 && warnings.length === 0) return null;
   return (
-    <div data-slot="arm-states" className="flex flex-wrap gap-1">
-      {reasons.map((reason) => (
-        <Badge key={reason} variant="error" data-slot="arm-state" data-kind="reason">
-          {reason}
-        </Badge>
-      ))}
-      {warnings.map((warning) => (
-        <Badge key={warning} variant="warning" data-slot="arm-state" data-kind="warning">
-          {warning}
-        </Badge>
-      ))}
+    <div className="flex flex-col gap-1">
+      <div data-slot="arm-states" className="flex flex-wrap gap-1">
+        {reasons.map((reason) => (
+          <Badge key={reason} variant="error" data-slot="arm-state" data-kind="reason">
+            {armStatePlainLabel(reason)}
+          </Badge>
+        ))}
+        {warnings.map((warning) => (
+          <Badge key={warning} variant="warning" data-slot="arm-state" data-kind="warning">
+            {armStatePlainLabel(warning)}
+          </Badge>
+        ))}
+      </div>
+      <details data-slot="arm-detail">
+        <summary className="text-xs text-subtle">Why</summary>
+        <div className="flex flex-col gap-1">
+          {[...reasons, ...warnings].map((code) => (
+            <p key={code} className="text-xs text-subtle">
+              <span className="font-mono">{code}</span> — {armStateLegendLine(code)}
+            </p>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

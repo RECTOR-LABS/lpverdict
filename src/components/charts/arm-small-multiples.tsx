@@ -5,6 +5,7 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { ChartContainer } from "@/components/ui/chart";
 import { Kbd } from "@/components/ui/kbd";
+import { armPlainSentence } from "@/components/verdict/copy";
 import { ARM_ACTIONS, ARM_CHART_CONFIG, ARM_CHART_KEYS } from "@/lib/chart-config";
 import { formatValue } from "@/lib/format";
 import { useShortcuts, type ShortcutAction } from "@/lib/shortcuts";
@@ -42,6 +43,9 @@ function ArmChart({ arm, cells }: { arm: Action; cells: ScenarioCell[] }) {
   return (
     <figure data-testid="arm-small-multiple" data-arm={arm} className="flex flex-col gap-1">
       <figcaption className="font-mono text-xs font-semibold tracking-tight">{arm}</figcaption>
+      <p data-slot="arm-plain-sentence" className="text-xs text-subtle">
+        {armPlainSentence(arm)}
+      </p>
       <ChartContainer
         config={ARM_CHART_CONFIG}
         className="h-36 w-full [&_.recharts-cartesian-axis-tick_text]:font-mono [&_.recharts-cartesian-axis-tick_text]:tabular-nums"

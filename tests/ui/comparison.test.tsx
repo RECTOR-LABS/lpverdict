@@ -115,37 +115,51 @@ describe("comparison table (SPEC-FE §6.2)", () => {
     expect(container.querySelector('[data-slot="delta-badge"]')).not.toBeNull();
   });
 
-  it("renders the REBALANCE_INFEASIBLE_FUNDS badge on the arm's row and still the outcome row", () => {
-    render(<ComparisonTable receipt={perArmInfeasible} />);
+  it("renders the infeasible arm as a plain removed label with the code one click down", () => {
+    render(<ComparisonTable receipt={withRebalanceReason(perArmInfeasible, "REBALANCE_INFEASIBLE_FUNDS")} />);
 
     const section = screen.getByLabelText("Action comparison");
     const rebalance = rowOf(section, "REBALANCE");
-    const badge = within(rebalance).getByText("REBALANCE_INFEASIBLE_FUNDS");
+    expect(within(rebalance).getByText("Removed — fee payer lacks SOL")).toBeInTheDocument();
+    const badge = within(rebalance).getByText("Removed — fee payer lacks SOL");
     expect(badge.closest('[data-slot="arm-state"]')?.getAttribute("data-kind")).toBe("reason");
 
-    // The recommendation derives from the remaining arms; the outcome row renders.
+    const disclosure = rebalance.querySelector("details");
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(disclosure?.textContent).toContain("REBALANCE_INFEASIBLE_FUNDS");
+    expect(disclosure?.textContent).toContain(
+      "The fee payer lacks SOL for the move — the rebalance arm is removed, not faked.",
+    );
+    // The recommendation is still derived and displayed from the remaining arms.
     const outcome = section.querySelector('[data-slot="outcome-row"]')!;
-    expect(outcome).not.toBeNull();
-    expect(within(outcome as HTMLElement).getByText("WAIT")).toBeInTheDocument();
-    expect(within(outcome as HTMLElement).getByText("conditional")).toBeInTheDocument();
+    expect(within(outcome as HTMLElement).getByText(perArmInfeasible.outcome)).toBeInTheDocument();
   });
 
-  it("renders the REBALANCE_INFEASIBLE_RESIDUAL badge with the best-attempt reason", () => {
+  it("renders the residual infeasibility with its best-attempt disclosure", () => {
     render(<ComparisonTable receipt={withRebalanceReason(perArmInfeasible, "REBALANCE_INFEASIBLE_RESIDUAL")} />);
 
-    const section = screen.getByLabelText("Action comparison");
-    const rebalance = rowOf(section, "REBALANCE");
-    expect(within(rebalance).getByText("REBALANCE_INFEASIBLE_RESIDUAL")).toBeInTheDocument();
+    const rebalance = rowOf(screen.getByLabelText("Action comparison"), "REBALANCE");
+    expect(within(rebalance).getByText("Removed — no range fits")).toBeInTheDocument();
+    const disclosure = rebalance.querySelector("details");
+    expect(disclosure?.textContent).toContain("REBALANCE_INFEASIBLE_RESIDUAL");
+    expect(disclosure?.textContent).toContain(
+      "No same-width range fits this inventory without stranding too much value — best attempt shown.",
+    );
   });
 
-  it("renders warnings as named badges inside the arm rows", () => {
+  it("renders each policy warning as its own plain label with its own disclosure line", () => {
     render(<ComparisonTable receipt={activeShare} />);
 
-    const section = screen.getByLabelText("Action comparison");
-    const rebalance = rowOf(section, "REBALANCE");
-    for (const warning of ["ACTIVE_SHARE_WARNING", "ACTIVE_SHARE_UNSUPPORTED", "SINGLE_TOKEN_RANGE_EXPOSURE"]) {
-      const badge = within(rebalance).getByText(warning);
+    // The active-share fixture carries its warnings on the WAIT arm.
+    const waitRow = rowOf(screen.getByLabelText("Action comparison"), "WAIT");
+    for (const [code, label] of [
+      ["ACTIVE_SHARE_WARNING", "Large share of pool — projections less reliable"],
+      ["ACTIVE_SHARE_UNSUPPORTED", "Share too large to project"],
+      ["SINGLE_TOKEN_RANGE_EXPOSURE", "Nearly all value in one token"],
+    ] as const) {
+      const badge = within(waitRow).getByText(label);
       expect(badge.closest('[data-slot="arm-state"]')?.getAttribute("data-kind")).toBe("warning");
+      expect(within(waitRow).getByText(code).closest("details")).not.toBeNull();
     }
   });
 
