@@ -52,6 +52,15 @@ describe("landing", () => {
     expect(screen.getByText(/not a planner, not a screener/i)).toBeInTheDocument();
   });
 
+  it("states in plain words that nothing is evaluated before a position is loaded", () => {
+    render(<LandingPage />);
+    expect(
+      screen.getByText(
+        "Nothing is evaluated until you load a position — the verdict is computed for the position you choose, with its evidence.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("wires the mint input into the run view", () => {
     render(<LandingPage />);
     expect(screen.getByRole("textbox", { name: /position mint/i })).toHaveAttribute(
