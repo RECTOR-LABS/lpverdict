@@ -6,6 +6,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 import { VerdictHero } from "@/components/verdict/verdict-hero";
+import { verdictPlainSentence } from "@/components/verdict/copy";
 import { formatValue } from "@/lib/format";
 import { parseVerdictReceipt, type VerdictReceipt } from "@/schema/receipt";
 
@@ -64,12 +65,45 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
     expect(within(slot).queryByText("WAIT")).toBeNull();
   });
 
-  it("shows verdictHash and evaluationHash prominently", () => {
+  it("moves the receipt hashes one click down, verbatim, behind a closed disclosure", () => {
     render(<VerdictHero receipt={uncertain} />);
 
     const hashes = screen.getByLabelText("Receipt hashes");
+    const disclosure = hashes.closest("details");
+    expect(disclosure).not.toBeNull();
+    expect(disclosure).not.toHaveAttribute("open");
     expect(within(hashes).getByText(uncertain.verdictHash)).toBeInTheDocument();
     expect(within(hashes).getByText(uncertain.evaluationHash)).toBeInTheDocument();
+
+    // No hash is layer-1 text: strip the disclosure from the hero and the hashes are gone.
+    const hero = document.querySelector("[data-slot='verdict-hero']")!.cloneNode(true) as HTMLElement;
+    for (const d of Array.from(hero.querySelectorAll("details"))) d.remove();
+    expect(hero.textContent).not.toContain(uncertain.verdictHash);
+  });
+
+  it("leads with the plain sentence derived from the typed outcome, receipt framing included", () => {
+    render(<VerdictHero receipt={uncertain} />);
+    const sentence = screen.getByText(verdictPlainSentence("UNCERTAIN"));
+    expect(sentence).toHaveAttribute("data-slot", "verdict-plain-sentence");
+  });
+
+  it.each([
+    ["conditional-rebalance-receipt.json", "WAIT"],
+    ["active-share-warnings-receipt.json", "REDUCE"],
+  ] as const)("pins the plain sentence to %s's typed outcome", (fixture, outcome) => {
+    render(<VerdictHero receipt={load(fixture)} />);
+    expect(screen.getByText(verdictPlainSentence(outcome))).toBeInTheDocument();
+  });
+
+  it("pins the REBALANCE plain sentence to the stub's typed outcome", () => {
+    // makeReceipt defaults to outcome REBALANCE / robust.
+    render(<VerdictHero receipt={makeReceipt()} />);
+    expect(screen.getByText(verdictPlainSentence("REBALANCE"))).toBeInTheDocument();
+  });
+
+  it("pins the EXIT plain sentence to its typed outcome", () => {
+    render(<VerdictHero receipt={makeReceipt({ outcome: "EXIT", selectedAction: "EXIT" })} />);
+    expect(screen.getByText(verdictPlainSentence("EXIT"))).toBeInTheDocument();
   });
 
   it("renders the provenance line with each component and its source", () => {

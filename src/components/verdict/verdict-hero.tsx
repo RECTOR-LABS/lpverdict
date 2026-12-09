@@ -17,6 +17,7 @@ import { IncomeCategoryBar } from "@/components/verdict/income-category-bar";
 import { ProvenanceLine } from "@/components/verdict/provenance-line";
 import { formatDelta, formatValue } from "@/lib/format";
 import type { ConfidenceCategory, VerdictReceipt, VerdictOutcome } from "@/schema/receipt";
+import { verdictPlainSentence } from "@/components/verdict/copy";
 
 /**
  * The verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a signature moment): the
@@ -186,8 +187,14 @@ export function VerdictHero({ receipt }: { receipt: Receipt }) {
       data-slot="verdict-hero"
       className="animate-fade-in-blur motion-reduce:animate-none flex flex-col gap-4 rounded-md border border-border-subtle p-4"
     >
+      <p data-slot="verdict-plain-sentence" className="text-sm">
+        {verdictPlainSentence(receipt.outcome)}
+      </p>
       <VerdictSlot receipt={receipt} />
-      <ReceiptHashes receipt={receipt} />
+      <details data-slot="verdict-hashes-disclosure">
+        <summary className="text-xs text-subtle">Technical detail</summary>
+        <ReceiptHashes receipt={receipt} />
+      </details>
       {cell === null ? (
         <p data-slot="net-empty" className="text-sm text-subtle">
           No paired core cell at the current price in this receipt; the comparison table carries
