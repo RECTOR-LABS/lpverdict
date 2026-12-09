@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 import LandingPage from "@/app/page";
@@ -12,6 +12,12 @@ import {
   DEMO_CHIP_UNREACHABLE,
   TECHNICAL_DETAIL_SUMMARY,
 } from "@/components/landing/mint-input";
+import {
+  ImportRejectionReason,
+  PerArmReason,
+  ReceiptWarning,
+  TerminalFailureCode,
+} from "@/schema/receipt";
 
 const FIXTURE_MINT = "4Nd1mBQTrMJkzeOSVGvKZDLpTnsjWTF9DnVFfVBYpLT";
 
@@ -225,5 +231,49 @@ describe("disclaimer footer", () => {
         "Analytical tool, not investment advice. No funds are moved. Inspection is not execution.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+const ENUM_CODES = [
+  ...TerminalFailureCode.options,
+  ...ImportRejectionReason.options,
+  ...PerArmReason.options,
+  ...ReceiptWarning.options,
+];
+
+describe("front-door layer 1 (SPEC-UIUX §1c)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  /** Layer-1 text = main's textContent with every disclosure subtree removed. */
+  function layer1Text(): string {
+    const main = document.querySelector("main")!.cloneNode(true) as HTMLElement;
+    for (const d of Array.from(main.querySelectorAll("details"))) d.remove();
+    return main.textContent ?? "";
+  }
+
+  it.each([true, false])("renders no enum code string in layer 1 (chip available=%s)", async (found) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(found)));
+    render(<LandingPage />);
+    await screen.findByText(found ? DEMO_CHIP_AVAILABLE : DEMO_CHIP_UNAVAILABLE);
+    const layer1 = layer1Text();
+    for (const code of ENUM_CODES) expect(layer1).not.toContain(code);
+  });
+
+  it("carries the typed reason verbatim once the disclosure opens", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(false)));
+    render(<LandingPage />);
+    await screen.findByText(DEMO_CHIP_UNAVAILABLE);
+    fireEvent.click(screen.getByText(TECHNICAL_DETAIL_SUMMARY));
+    expect(screen.getByText("DISCOVERY_UNSUPPORTED")).toBeInTheDocument();
+  });
+
+  it("keeps call budgets and counts off the front door", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(true)));
+    render(<LandingPage />);
+    await screen.findByText(DEMO_CHIP_AVAILABLE);
+    expect(document.querySelector("main")!.textContent).not.toMatch(/quota|RPM|call budget/i);
   });
 });
