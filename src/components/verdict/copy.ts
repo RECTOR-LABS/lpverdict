@@ -7,8 +7,7 @@
  */
 import type { VerdictOutcome } from "@/schema/receipt";
 
-export const RECEIPT_PLAIN_LINE =
-  "This verdict comes with a tamper-evident receipt you can open.";
+export const RECEIPT_PLAIN_LINE = "This verdict comes with a tamper-evident receipt you can open.";
 
 const OUTCOME_SENTENCES: Record<VerdictOutcome, string> = {
   WAIT: "The evidence says keep the position as it is for now.",

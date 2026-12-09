@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
-import { VerdictHero } from "@/components/verdict/verdict-hero";
 import { verdictPlainSentence } from "@/components/verdict/copy";
+import { VerdictHero } from "@/components/verdict/verdict-hero";
 import { formatValue } from "@/lib/format";
 import { parseVerdictReceipt, type VerdictReceipt } from "@/schema/receipt";
 
@@ -76,7 +76,9 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
     expect(within(hashes).getByText(uncertain.evaluationHash)).toBeInTheDocument();
 
     // No hash is layer-1 text: strip the disclosure from the hero and the hashes are gone.
-    const hero = document.querySelector("[data-slot='verdict-hero']")!.cloneNode(true) as HTMLElement;
+    const hero = document
+      .querySelector("[data-slot='verdict-hero']")!
+      .cloneNode(true) as HTMLElement;
     for (const d of Array.from(hero.querySelectorAll("details"))) d.remove();
     expect(hero.textContent).not.toContain(uncertain.verdictHash);
   });
@@ -112,7 +114,9 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
     const lines = screen.getByLabelText("Arithmetic provenance");
     // Derivation order: position value now, fees, rewards, costs, then the
     // two baselines — every value a receipt field, each with its source.
-    expect(within(lines).getByText(formatValue(uncertain.current.totalValueB, "B"))).toBeInTheDocument();
+    expect(
+      within(lines).getByText(formatValue(uncertain.current.totalValueB, "B")),
+    ).toBeInTheDocument();
     expect(within(lines).getByText("Fees over horizon")).toBeInTheDocument();
     expect(within(lines).getByText(formatValue("6451522.56", "B"))).toBeInTheDocument();
     expect(within(lines).getByText("Modeled rewards")).toBeInTheDocument();
@@ -120,9 +124,13 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
     expect(within(lines).getByText("Execution costs")).toBeInTheDocument();
     expect(within(lines).getByText(formatValue("0", "B"))).toBeInTheDocument();
     expect(within(lines).getByText("HODL baseline")).toBeInTheDocument();
-    expect(within(lines).getByText(formatValue(uncertain.baselines.hodlValue, "B"))).toBeInTheDocument();
+    expect(
+      within(lines).getByText(formatValue(uncertain.baselines.hodlValue, "B")),
+    ).toBeInTheDocument();
     expect(within(lines).getByText("Passive-LP baseline")).toBeInTheDocument();
-    expect(within(lines).getByText(formatValue(uncertain.baselines.passiveValue, "B"))).toBeInTheDocument();
+    expect(
+      within(lines).getByText(formatValue(uncertain.baselines.passiveValue, "B")),
+    ).toBeInTheDocument();
     // The mandated passive-baseline disclosure label (§6.2).
     expect(within(lines).getByText("before fees, rewards and costs")).toBeInTheDocument();
   });
@@ -231,7 +239,10 @@ describe("verdict hero (SPEC-FE §6.1, SPEC-UIUX §1a)", () => {
 });
 
 /** A core cell at the stub's current price carrying the given anchor income. */
-function coreCellAtCurrentPrice(feeIncome: string, rewardIncome: string): VerdictReceipt["cells"][number] {
+function coreCellAtCurrentPrice(
+  feeIncome: string,
+  rewardIncome: string,
+): VerdictReceipt["cells"][number] {
   return {
     price: "100",
     horizonDays: 7,
