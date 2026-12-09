@@ -4,6 +4,7 @@ import { CircleCheck, CircleSlash, TriangleAlert } from "lucide-react";
 
 import { CgAttribution } from "@/components/attribution";
 import { Badge } from "@/components/tremor/badge";
+import { armStatePlainLabel } from "@/components/verdict/copy";
 import { formatValue } from "@/lib/format";
 import type { PoolState, VerdictReceipt } from "@/schema/receipt";
 import type { CurrentEconomics } from "@/schema/receipt";
@@ -146,7 +147,7 @@ function PolicyFlags({ current }: { current: CurrentEconomics }) {
           {current.warnings.map((warning) => (
             <li key={warning} className="flex items-center gap-1.5">
               <TriangleAlert aria-hidden className="size-4 text-tint-warning-label" />
-              <span className="font-mono text-xs text-foreground">{warning}</span>
+              <span className="text-xs text-foreground">{armStatePlainLabel(warning)}</span>
             </li>
           ))}
         </ul>
