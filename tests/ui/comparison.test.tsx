@@ -229,6 +229,11 @@ describe("stress heat strip (SPEC-FE §6.2, §7)", () => {
   ];
   const small = makeReceipt({ cells: [...stressCells, mkCell({ price: "850", core: true, rebalance: "0", reduce: "0", exit: "0" })] });
 
+  /** The exact filter HeatStrip applies: only non-core cells carry marks. */
+  function stressCellsOf(receipt: VerdictReceipt): ScenarioCell[] {
+    return receipt.cells.filter((cell) => !cell.core);
+  }
+
   it("gives every strip cell a sign glyph, one mark per stress cell and delta arm", () => {
     render(<HeatStrip cells={small.cells} />);
 
@@ -291,6 +296,11 @@ describe("stress heat strip (SPEC-FE §6.2, §7)", () => {
     expect(
       section.querySelector('[data-slot="table-body"]')!.querySelectorAll("tr"),
     ).toHaveLength(stress.length);
+  });
+
+  it("leads the strip with a plain caption", () => {
+    render(<HeatStrip cells={stressCellsOf(perArmInfeasible)} failingCells={[]} />);
+    expect(screen.getByText(/Each mark is one stress scenario compared with waiting/)).toBeInTheDocument();
   });
 });
 

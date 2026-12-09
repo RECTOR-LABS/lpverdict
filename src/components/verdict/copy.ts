@@ -70,3 +70,10 @@ export function armStatePlainLabel(code: PerArmReason | ReceiptWarning): string 
 export function armStateLegendLine(code: PerArmReason | ReceiptWarning): string {
   return ARM_STATE_LEGEND_LINES[code];
 }
+
+/* Task 6 heat-strip copy: the plain caption leading the stress heat strip —
+ * one wording source shared by the strip (and any future surface that must
+ * explain the marks without drifting).
+ */
+export const HEAT_CAPTION =
+  "Each mark is one stress scenario compared with waiting: + means ahead, - means behind, 0 means level; the exact numbers sit in the table below.";
