@@ -6,6 +6,12 @@ import LandingPage from "@/app/page";
 import LegendPage from "@/app/legend/page";
 import { RejectionLegendLink } from "@/components/landing/rejection-legend-link";
 import { DisclaimerFooter } from "@/components/layout/disclaimer-footer";
+import {
+  DEMO_CHIP_AVAILABLE,
+  DEMO_CHIP_UNAVAILABLE,
+  DEMO_CHIP_UNREACHABLE,
+  TECHNICAL_DETAIL_SUMMARY,
+} from "@/components/landing/mint-input";
 
 const FIXTURE_MINT = "4Nd1mBQTrMJkzeOSVGvKZDLpTnsjWTF9DnVFfVBYpLT";
 
@@ -112,22 +118,47 @@ describe("landing", () => {
     expect(legend).toHaveAttribute("href", "/legend");
   });
 
-  it("prints the demo candidate mint from the discovery walk", async () => {
+  function demoCandidate503Response(): Response {
+    return {
+      ok: false,
+      status: 503,
+      json: async () => ({ error: "rpc transport failure", method: "getAccountInfo", code: -1 }),
+    } as unknown as Response;
+  }
+
+  it("prints the plain available label and keeps the mint one click down", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(true)));
     render(<LandingPage />);
-    expect(await screen.findByText(`Demo candidate: ${FIXTURE_MINT}`)).toBeInTheDocument();
+    expect(await screen.findByText(DEMO_CHIP_AVAILABLE)).toBeInTheDocument();
+    const mintLine = screen.getByText(`Demo candidate: ${FIXTURE_MINT}`);
+    expect(mintLine.closest("details")).not.toHaveAttribute("open");
   });
 
-  it("falls back to the unavailable chip on a typed no-candidate failure", async () => {
+  it("prints the plain unavailable label with the typed reason one click down", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateResponse(false)));
     render(<LandingPage />);
-    expect(await screen.findByText("demo candidate unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(DEMO_CHIP_UNAVAILABLE)).toBeInTheDocument();
+    const disclosure = document.querySelector("[data-slot='demo-chip-detail']");
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(disclosure?.textContent).toContain("DISCOVERY_UNSUPPORTED");
+    expect(disclosure?.textContent).toContain("no candidate this hour");
   });
 
-  it("falls back to the unavailable chip when the request fails", async () => {
+  it("carries the structured typed-503 reason one click down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidate503Response()));
+    render(<LandingPage />);
+    expect(await screen.findByText(DEMO_CHIP_UNAVAILABLE)).toBeInTheDocument();
+    const disclosure = document.querySelector("[data-slot='demo-chip-detail']");
+    expect(disclosure?.textContent).toContain("rpc transport failure");
+    expect(disclosure?.textContent).toContain("getAccountInfo");
+  });
+
+  it("stays honest-plain with an unreachable walk and no structured reason", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
     render(<LandingPage />);
-    expect(await screen.findByText("demo candidate unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(DEMO_CHIP_UNAVAILABLE)).toBeInTheDocument();
+    const disclosure = document.querySelector("[data-slot='demo-chip-detail']");
+    expect(disclosure?.textContent).toContain(DEMO_CHIP_UNREACHABLE);
   });
 });
 
