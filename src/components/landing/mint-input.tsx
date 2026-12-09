@@ -40,7 +40,18 @@ const DemoCandidateResponse = z.union([
   }),
   z.object({
     ok: z.literal(false),
-    failure: z.object({ code: z.string(), detail: z.string() }).optional(),
+    // GateFailure (econ/verdict.ts §8.1 class (ii)) is { code, measured?,
+    // threshold? }; the discovery walk's DISCOVERY_UNSUPPORTED carries only
+    // the code. detail is tolerated for richer payloads but never required —
+    // the route passes result.failure through verbatim (route.ts:120).
+    failure: z
+      .object({
+        code: z.string(),
+        detail: z.string().optional(),
+        measured: z.string().optional(),
+        threshold: z.string().optional(),
+      })
+      .optional(),
   }),
 ]);
 const TypedTransportBody = z.object({
@@ -87,7 +98,12 @@ export function MintInput() {
                 status: "unavailable",
                 detail:
                   parsed.success && !parsed.data.ok && parsed.data.failure
-                    ? [parsed.data.failure.code, parsed.data.failure.detail]
+                    ? [
+                        parsed.data.failure.code,
+                        parsed.data.failure.detail,
+                        parsed.data.failure.measured,
+                        parsed.data.failure.threshold,
+                      ].filter((line): line is string => line !== undefined)
                     : undefined,
               },
         );

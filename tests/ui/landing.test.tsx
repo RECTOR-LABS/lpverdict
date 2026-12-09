@@ -144,6 +144,22 @@ describe("landing", () => {
     expect(disclosure?.textContent).toContain("no candidate this hour");
   });
 
+  function demoCandidateCodeOnlyFailure(): Response {
+    return {
+      ok: true,
+      json: async () => ({ ok: false, failure: { code: "DISCOVERY_UNSUPPORTED" } }),
+    } as unknown as Response;
+  }
+
+  it("keeps the code-only typed failure the walk really produces one click down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidateCodeOnlyFailure()));
+    render(<LandingPage />);
+    expect(await screen.findByText(DEMO_CHIP_UNAVAILABLE)).toBeInTheDocument();
+    const disclosure = document.querySelector("[data-slot='demo-chip-detail']");
+    expect(disclosure?.textContent).toContain("DISCOVERY_UNSUPPORTED");
+    expect(disclosure?.textContent).not.toContain(DEMO_CHIP_UNREACHABLE);
+  });
+
   it("carries the structured typed-503 reason one click down", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(demoCandidate503Response()));
     render(<LandingPage />);
