@@ -494,20 +494,35 @@ async function resolveCandidate(
   try {
     owner = await nftHolder(rpc, mint);
   } catch (error) {
-    // Close-burn guard (62392de-adjacent): the holder read is the FIRST
-    // per-position read on the import path. A position mint burned between
-    // discovery/selection and this read surfaces here as a missing holder —
-    // a live-data fact (the close-burn race), not a transport failure, so it
-    // maps to the typed discovery failure the demo flow already renders.
-    // Anything else rethrows loud.
-    const message = error instanceof Error ? error.message : "";
-    const deadMint =
-      message.includes("has no holder with a balance") ||
-      (message.includes("holder account") && message.includes("not found"));
-    if (!deadMint) {
+    // Close-burn guard (62392de-adjacent) + burn-proof fallback (RECTOR-nodded,
+    // leg 9): the holder read is the FIRST per-position read on the import
+    // path. A position mint burned between discovery/selection and this read
+    // surfaces here as a missing holder — a live-data fact (the close-burn
+    // race), not a transport failure. Instead of spending the pipeline run on
+    // a dead candidate, re-select in-request via the same 60s-bounded demo
+    // discovery walk the demo-candidate route runs: the run self-heals onto a
+    // fresh live candidate. Candidate drift between the advertised and the
+    // judged candidate is waived of record (the chip staleness-label waiver).
+    // Anything but a dead mint rethrows loud; a re-selected candidate that
+    // burns inside the re-read window still lands as the typed discovery
+    // failure — honest, never a 500.
+    if (!isDeadMintHolderError(error)) {
       throw error;
     }
-    return { ok: false, response: { class: "typed_failure", failure: failureOf({ code: "DISCOVERY_UNSUPPORTED" }) } };
+    const rewalked = await deterministicCandidate(discoveryDeps(cg, rpc, nowUtc));
+    if (!rewalked.ok) {
+      return { ok: false, response: { class: "typed_failure", failure: failureOf(rewalked.failure) } };
+    }
+    selection = rewalked;
+    mint = rewalked.candidate.position.positionMint;
+    try {
+      owner = await nftHolder(rpc, mint);
+    } catch (retryError) {
+      if (!isDeadMintHolderError(retryError)) {
+        throw retryError;
+      }
+      return { ok: false, response: { class: "typed_failure", failure: failureOf({ code: "DISCOVERY_UNSUPPORTED" }) } };
+    }
   }
   const imported = await importPosition(mint, { rpc, ownerWallet: owner });
   if (!imported.ok) {
@@ -678,6 +693,14 @@ function discoveryRecord(
     },
     walletMode,
   };
+}
+
+/** The close-burn signature: the position mint's holder read came back
+ * empty — the mint was burned between selection and this read (the holder
+ * read is the first per-position read on the import path). */
+function isDeadMintHolderError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : "";
+  return message.includes("has no holder with a balance") || (message.includes("holder account") && message.includes("not found"));
 }
 
 /**

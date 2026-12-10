@@ -494,19 +494,19 @@ describe("computeVerdict (fixture mode, end to end)", () => {
     expect(response).toEqual({ class: "rejection", reason: "NON_ORCA_POSITION" });
   });
 
-  it("a position mint burned before the holder read is the typed DISCOVERY_UNSUPPORTED failure", async () => {
+  it("a position mint burned before the holder read self-heals onto a fresh in-request candidate", async () => {
     const deps = await depsFor("robust-rebalance");
     // A mint absent from the fixture world: the fixture rpc serves [] for its
-    // largest-accounts (no holder with a balance) — the close-burn shape the
-    // guard maps to the typed discovery failure instead of a 500.
+    // largest-accounts (no holder with a balance) — the close-burn shape. The
+    // burn-proof fallback re-selects in-request (the fixture demo walk) and
+    // the run completes on the fresh candidate instead of failing.
     const response = await computeVerdict({ positionMint: literalAddress(77) }, deps);
-    expect(response).toEqual({
-      class: "typed_failure",
-      failure: {
-        code: "DISCOVERY_UNSUPPORTED",
-        next: expect.any(String),
-      },
-    });
+    expect(response.class).toBe("receipt");
+    if (response.class !== "receipt") return;
+    expect(response.receipt.inputs.position.mint).toBe(POSITION_MINT);
+    // The receipt's discovery trail belongs to the re-selection, not the
+    // burned mint: the judged candidate's own walk evidence rides along.
+    expect(response.receipt.inputs.discovery.selected.positionMint).toBe(POSITION_MINT);
   });
 
   it("recompute from stored snapshot matches stored hashes", async () => {
