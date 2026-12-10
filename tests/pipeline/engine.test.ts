@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient } from "@libsql/client";
 import { address, getBase64Encoder, getProgramDerivedAddress, getAddressEncoder } from "@solana/kit";
 import { getWhirlpoolCodec, getWhirlpoolAddress, type WhirlpoolArgs } from "@orca-so/whirlpools-client";
@@ -9,7 +9,8 @@ import { getWhirlpoolCodec, getWhirlpoolAddress, type WhirlpoolArgs } from "@orc
 import { runMigrations } from "@/storage/migrate";
 import { createStoreForClient } from "@/storage/store";
 import { buildDeps, type Deps } from "@/pipeline/deps";
-import { computeVerdict, replayVerdict, recomputeHashes } from "@/pipeline/engine";
+import type { CandidateSelection } from "@/pipeline/discovery";
+import { BURN_PROOF_WALK_CEILING_MS, computeVerdict, raceDiscoveryWalk, replayVerdict, recomputeHashes } from "@/pipeline/engine";
 
 /* ───────────────── deterministic literals (byte-tagged, never signed) ───────────────── */
 
@@ -507,6 +508,27 @@ describe("computeVerdict (fixture mode, end to end)", () => {
     // The receipt's discovery trail belongs to the re-selection, not the
     // burned mint: the judged candidate's own walk evidence rides along.
     expect(response.receipt.inputs.discovery.selected.positionMint).toBe(POSITION_MINT);
+  });
+
+  it("the burn-proof race bounds a deep walk: null at the ceiling, no hang", async () => {
+    // Production reality for the fallback: the multi-hour walk class never
+    // settles inside the route's maxDuration — the race must land null at the
+    // ceiling so the typed failure reaches the page before the platform kill.
+    vi.useFakeTimers();
+    try {
+      const deep = new Promise<CandidateSelection>(() => {});
+      const raced = raceDiscoveryWalk(deep, BURN_PROOF_WALK_CEILING_MS);
+      const settled = expect(raced).resolves.toBe(null);
+      await vi.advanceTimersByTimeAsync(BURN_PROOF_WALK_CEILING_MS);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the burn-proof race passes a fast walk through untouched", async () => {
+    const selection: CandidateSelection = { ok: false, failure: { code: "DISCOVERY_UNSUPPORTED" }, rejections: [] };
+    await expect(raceDiscoveryWalk(Promise.resolve(selection), BURN_PROOF_WALK_CEILING_MS)).resolves.toBe(selection);
   });
 
   it("recompute from stored snapshot matches stored hashes", async () => {

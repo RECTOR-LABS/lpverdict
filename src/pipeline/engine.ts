@@ -509,9 +509,12 @@ async function resolveCandidate(
     if (!isDeadMintHolderError(error)) {
       throw error;
     }
-    const rewalked = await deterministicCandidate(discoveryDeps(cg, rpc, nowUtc));
-    if (!rewalked.ok) {
-      return { ok: false, response: { class: "typed_failure", failure: failureOf(rewalked.failure) } };
+    const rewalked = await raceDiscoveryWalk(deterministicCandidate(discoveryDeps(cg, rpc, nowUtc)), BURN_PROOF_WALK_CEILING_MS);
+    if (rewalked === null || !rewalked.ok) {
+      // null = the deep-walk class raced out (production reality for the
+      // multi-hour attempt shape); the typed failure reaches the page before
+      // the maxDuration kill instead of a transport error.
+      return { ok: false, response: { class: "typed_failure", failure: failureOf(rewalked === null ? { code: "DISCOVERY_UNSUPPORTED" } : rewalked.failure) } };
     }
     selection = rewalked;
     mint = rewalked.candidate.position.positionMint;
@@ -701,6 +704,30 @@ function discoveryRecord(
 function isDeadMintHolderError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : "";
   return message.includes("has no holder with a balance") || (message.includes("holder account") && message.includes("not found"));
+}
+
+/**
+ * The burn-proof fallback's in-request re-selection races this ceiling. A
+ * deep discovery walk (the multi-hour class: all 12 pools at a paced free-tier
+ * key, no pacing envs on production) cannot complete inside the route's 60 s
+ * maxDuration — so the fallback heals only FAST walks (the §2 early-exit on
+ * the first fully-passing pool) and otherwise lands the typed discovery
+ * failure BEFORE the platform kill, keeping the response honest either way.
+ * The losing walk detaches with a caught rejection: the request completes,
+ * the instance is reaped, and the abandoned walk dies with it — never an
+ * unhandled rejection, never an unbounded hang. Exported for the race test.
+ */
+export const BURN_PROOF_WALK_CEILING_MS = 40_000;
+
+export async function raceDiscoveryWalk(walked: Promise<CandidateSelection>, ceilingMs: number): Promise<CandidateSelection | null> {
+  const { promise, resolve } = Promise.withResolvers<CandidateSelection | null>();
+  const timer = setTimeout(() => resolve(null), ceilingMs);
+  try {
+    return await Promise.race([walked, promise]);
+  } finally {
+    clearTimeout(timer);
+    walked.catch(() => {});
+  }
 }
 
 /**
