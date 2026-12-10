@@ -599,12 +599,26 @@ export function discoveryDeps(cg: RecordingCg, rpc: RpcClient, nowUtc: () => str
       // supported registry (NonTransferable has its own screen) — screening
       // here keeps the walk's selection coherent with what a run can import.
       const unsupportedExtensions = unsupportedOf(mintParsed).filter((name) => name !== "NonTransferable");
-      const vaultHeld = (
-        await Promise.all([
-          rpc.getTokenAccountsByOwner(decodedPool.tokenVaultA, positionMint),
-          rpc.getTokenAccountsByOwner(decodedPool.tokenVaultB, positionMint),
-        ])
-      ).some((accounts) => accounts.length > 0);
+      let vaultHeld = false;
+      try {
+        vaultHeld = (
+          await Promise.all([
+            rpc.getTokenAccountsByOwner(decodedPool.tokenVaultA, positionMint),
+            rpc.getTokenAccountsByOwner(decodedPool.tokenVaultB, positionMint),
+          ])
+        ).some((accounts) => accounts.length > 0);
+      } catch (err) {
+        // The mint was read live a few calls above (:580); if it was burned in
+        // the seconds before the vault query landed (position closed mid-walk),
+        // the RPC answers -32602 "could not find mint". That is a raced/dead
+        // candidate, not a transport failure: null, like the closed-position
+        // guards above. Every other error stays loud.
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes("-32602") && msg.toLowerCase().includes("could not find mint")) {
+          return null;
+        }
+        throw err;
+      }
       return {
         positionMint,
         positionAccount,
