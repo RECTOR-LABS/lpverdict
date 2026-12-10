@@ -494,6 +494,21 @@ describe("computeVerdict (fixture mode, end to end)", () => {
     expect(response).toEqual({ class: "rejection", reason: "NON_ORCA_POSITION" });
   });
 
+  it("a position mint burned before the holder read is the typed DISCOVERY_UNSUPPORTED failure", async () => {
+    const deps = await depsFor("robust-rebalance");
+    // A mint absent from the fixture world: the fixture rpc serves [] for its
+    // largest-accounts (no holder with a balance) — the close-burn shape the
+    // guard maps to the typed discovery failure instead of a 500.
+    const response = await computeVerdict({ positionMint: literalAddress(77) }, deps);
+    expect(response).toEqual({
+      class: "typed_failure",
+      failure: {
+        code: "DISCOVERY_UNSUPPORTED",
+        next: expect.any(String),
+      },
+    });
+  });
+
   it("recompute from stored snapshot matches stored hashes", async () => {
     const deps = await depsFor("robust-rebalance");
     const response = await computeVerdict({ demo: true }, deps);

@@ -490,7 +490,25 @@ async function resolveCandidate(
     throw new Error("computeVerdict requires positionMint or demo");
   }
 
-  const owner = await nftHolder(rpc, mint);
+  let owner: string;
+  try {
+    owner = await nftHolder(rpc, mint);
+  } catch (error) {
+    // Close-burn guard (62392de-adjacent): the holder read is the FIRST
+    // per-position read on the import path. A position mint burned between
+    // discovery/selection and this read surfaces here as a missing holder —
+    // a live-data fact (the close-burn race), not a transport failure, so it
+    // maps to the typed discovery failure the demo flow already renders.
+    // Anything else rethrows loud.
+    const message = error instanceof Error ? error.message : "";
+    const deadMint =
+      message.includes("has no holder with a balance") ||
+      (message.includes("holder account") && message.includes("not found"));
+    if (!deadMint) {
+      throw error;
+    }
+    return { ok: false, response: { class: "typed_failure", failure: failureOf({ code: "DISCOVERY_UNSUPPORTED" }) } };
+  }
   const imported = await importPosition(mint, { rpc, ownerWallet: owner });
   if (!imported.ok) {
     return { ok: false, response: { class: "rejection", reason: imported.reason } };
