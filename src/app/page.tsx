@@ -26,6 +26,10 @@ export default function LandingPage() {
         <p className="text-sm text-subtle">
           Not a planner, not a screener: one position in, one verdict out.
         </p>
+        <p className="text-sm text-subtle">
+          Nothing is evaluated until you load a position — the verdict is computed for the position
+          you choose, with its evidence.
+        </p>
       </header>
       <MintInput />
       <RejectionLegendLink />

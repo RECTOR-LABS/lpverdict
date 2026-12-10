@@ -18,19 +18,48 @@ import { Input } from "@/components/ui/input";
 type DemoCandidate =
   | { status: "loading" }
   | { status: "available"; positionMint: string }
-  | { status: "unavailable" };
+  | { status: "unavailable"; detail?: string[] };
+
+export const DEMO_CHIP_LOADING = "Checking for a demo position…";
+export const DEMO_CHIP_AVAILABLE = "A demo position is ready — one click gives its verdict";
+export const DEMO_CHIP_UNAVAILABLE =
+  "No demo position is ready right now — paste a position mint to evaluate your own.";
+export const DEMO_CHIP_UNREACHABLE = "The demo walk could not be reached just now.";
+export const TECHNICAL_DETAIL_SUMMARY = "Technical detail";
 
 /**
- * Render-only view of the demo-candidate route's 200 responses — a typed
- * no-candidate failure and a transport failure both leave the chip honest.
+ * Render-only view of the demo-candidate route's responses — the plain chip
+ * line speaks the state, and the machine lines (typed failure codes/details,
+ * typed-503 transport fields) stay verbatim one click down in the detail
+ * disclosure. A transport failure leaves the chip honest-plain.
  */
 const DemoCandidateResponse = z.union([
   z.object({
     ok: z.literal(true),
     candidate: z.object({ positionMint: z.string().min(1) }),
   }),
-  z.object({ ok: z.literal(false) }),
+  z.object({
+    ok: z.literal(false),
+    // GateFailure (econ/verdict.ts §8.1 class (ii)) is { code, measured?,
+    // threshold? }; the discovery walk's DISCOVERY_UNSUPPORTED carries only
+    // the code. detail is tolerated for richer payloads but never required —
+    // the route passes result.failure through verbatim (route.ts:120).
+    failure: z
+      .object({
+        code: z.string(),
+        detail: z.string().optional(),
+        measured: z.string().optional(),
+        threshold: z.string().optional(),
+      })
+      .optional(),
+  }),
 ]);
+const TypedTransportBody = z.object({
+  error: z.string().min(1),
+  method: z.string().optional(),
+  code: z.number().optional(),
+  status: z.number().optional(),
+});
 
 export function MintInput() {
   const [demoCandidate, setDemoCandidate] = useState<DemoCandidate>({ status: "loading" });
@@ -40,12 +69,43 @@ export function MintInput() {
     (async () => {
       try {
         const response = await fetch("/api/demo-candidate", { signal: controller.signal });
-        const payload: unknown = await response.json();
-        const parsed = DemoCandidateResponse.safeParse(payload);
+        let body: unknown = null;
+        try {
+          body = await response.json();
+        } catch {
+          body = null;
+        }
+        if (!response.ok) {
+          const transport = TypedTransportBody.safeParse(body);
+          setDemoCandidate({
+            status: "unavailable",
+            detail: transport.success
+              ? [
+                  transport.data.error,
+                  ...(transport.data.method !== undefined ? [`method ${transport.data.method}`] : []),
+                  ...(transport.data.code !== undefined ? [`code ${transport.data.code}`] : []),
+                  ...(transport.data.status !== undefined ? [`status ${transport.data.status}`] : []),
+                ]
+              : undefined,
+          });
+          return;
+        }
+        const parsed = DemoCandidateResponse.safeParse(body);
         setDemoCandidate(
           parsed.success && parsed.data.ok
             ? { status: "available", positionMint: parsed.data.candidate.positionMint }
-            : { status: "unavailable" },
+            : {
+                status: "unavailable",
+                detail:
+                  parsed.success && !parsed.data.ok && parsed.data.failure
+                    ? [
+                        parsed.data.failure.code,
+                        parsed.data.failure.detail,
+                        parsed.data.failure.measured,
+                        parsed.data.failure.threshold,
+                      ].filter((line): line is string => line !== undefined)
+                    : undefined,
+              },
         );
       } catch {
         if (!controller.signal.aborted) setDemoCandidate({ status: "unavailable" });
@@ -96,17 +156,31 @@ export function MintInput() {
             Load the deterministic demo candidate
           </Link>
         </Button>
-        <p
-          data-slot="demo-candidate"
-          aria-live="polite"
-          className="font-mono text-xs text-subtle"
-        >
+        <p data-slot="demo-candidate" aria-live="polite" className="text-xs text-subtle">
           {demoCandidate.status === "available"
-            ? `Demo candidate: ${demoCandidate.positionMint}`
+            ? DEMO_CHIP_AVAILABLE
             : demoCandidate.status === "unavailable"
-              ? "demo candidate unavailable"
-              : "Demo candidate: loading…"}
+              ? DEMO_CHIP_UNAVAILABLE
+              : DEMO_CHIP_LOADING}
         </p>
+        {demoCandidate.status === "loading" ? null : (
+          <details data-slot="demo-chip-detail">
+            <summary className="text-xs text-subtle">{TECHNICAL_DETAIL_SUMMARY}</summary>
+            {demoCandidate.status === "available" ? (
+              <p className="font-mono text-xs text-subtle">
+                {`Demo candidate: ${demoCandidate.positionMint}`}
+              </p>
+            ) : demoCandidate.detail?.length ? (
+              demoCandidate.detail.map((line, i) => (
+                <p key={`${i}-${line}`} className="font-mono text-xs text-subtle">
+                  {line}
+                </p>
+              ))
+            ) : (
+              <p className="text-xs text-subtle">{DEMO_CHIP_UNREACHABLE}</p>
+            )}
+          </details>
+        )}
         {demoCandidate.status === "available" ? <CgAttribution /> : null}
       </div>
     </section>

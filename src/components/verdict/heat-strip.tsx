@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { HEAT_CAPTION } from "@/components/verdict/copy";
 import { formatDelta, type DeltaDirection } from "@/lib/format";
 import type { Action, ScenarioCell } from "@/schema/receipt";
 
@@ -150,10 +151,7 @@ export function HeatStrip({
         </p>
       ) : (
         <>
-          <p className="text-xs text-subtle">
-            One mark per stress cell in receipt order: + above WAIT, - below, 0 at parity. The full table
-            with every value follows.
-          </p>
+          <p data-slot="heat-caption" className="text-xs text-subtle">{HEAT_CAPTION}</p>
           {/* The mark grid is decorative duplication of the text table below. */}
           <div aria-hidden="true" data-slot="heat-grid" className="flex flex-col gap-1">
             {DELTA_ARMS.map((arm) => (

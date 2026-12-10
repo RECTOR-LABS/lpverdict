@@ -16,6 +16,7 @@ import { Badge } from "@/components/tremor/badge";
 import { IncomeCategoryBar } from "@/components/verdict/income-category-bar";
 import { ProvenanceLine } from "@/components/verdict/provenance-line";
 import { formatDelta, formatValue } from "@/lib/format";
+import { verdictPlainSentence } from "@/components/verdict/copy";
 import type { ConfidenceCategory, VerdictReceipt, VerdictOutcome } from "@/schema/receipt";
 
 /**
@@ -150,7 +151,11 @@ function Headline({ receipt, cell }: { receipt: Receipt; cell: Cell }) {
   const headline = `${receipt.outcome === "UNCERTAIN" ? "" : `${action} `}projected net value, ${receipt.horizonDays}-day horizon`;
   return (
     <>
-      <div aria-label="Projected net value" data-slot="net-value" className="flex items-baseline gap-3">
+      <div
+        aria-label="Projected net value"
+        data-slot="net-value"
+        className="flex items-baseline gap-3"
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-xs text-subtle">{headline}</span>
           <span className="font-mono text-4xl tabular-nums text-emphasis">
@@ -186,12 +191,18 @@ export function VerdictHero({ receipt }: { receipt: Receipt }) {
       data-slot="verdict-hero"
       className="animate-fade-in-blur motion-reduce:animate-none flex flex-col gap-4 rounded-md border border-border-subtle p-4"
     >
+      <p data-slot="verdict-plain-sentence" className="text-sm">
+        {verdictPlainSentence(receipt.outcome)}
+      </p>
       <VerdictSlot receipt={receipt} />
-      <ReceiptHashes receipt={receipt} />
+      <details data-slot="verdict-hashes-disclosure">
+        <summary className="text-xs text-subtle">Technical detail</summary>
+        <ReceiptHashes receipt={receipt} />
+      </details>
       {cell === null ? (
         <p data-slot="net-empty" className="text-sm text-subtle">
-          No paired core cell at the current price in this receipt; the comparison table carries
-          the scenario rows.
+          No paired core cell at the current price in this receipt; the comparison table carries the
+          scenario rows.
         </p>
       ) : (
         <Headline receipt={receipt} cell={cell} />

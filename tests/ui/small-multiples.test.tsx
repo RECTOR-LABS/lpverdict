@@ -6,10 +6,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import "@testing-library/jest-dom/vitest";
 
 import { ArmSmallMultiples } from "@/components/charts/arm-small-multiples";
+import { armPlainSentence } from "@/components/verdict/copy";
 import { ComparisonSection } from "@/components/verdict/comparison-table";
 import { ARM_CHART_CONFIG, ARM_CHART_KEYS, BASELINE_CHART_KEY } from "@/lib/chart-config";
 import { formatValue } from "@/lib/format";
-import { parseVerdictReceipt } from "@/schema/receipt";
+import { parseVerdictReceipt, type Action } from "@/schema/receipt";
 
 /**
  * The per-arm small multiples (SPEC-UIUX §1b, §4 screen 7): one AreaChart
@@ -80,6 +81,17 @@ describe("arm small multiples", () => {
     for (const card of cards) {
       // Every card plots: one svg holding the arm's area series.
       expect(card.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("leads each arm card with its plain sentence before the chart", () => {
+    render(<ArmSmallMultiples receipt={robustRebalance} />);
+    const cards = screen.getAllByTestId("arm-small-multiple");
+    for (const card of cards) {
+      const arm = card.getAttribute("data-arm")!;
+      expect(within(card).getByText(armPlainSentence(arm as Action))).toBeInTheDocument();
+      // The sentence precedes the chart inside the same figure.
+      expect(card.querySelector("p")?.nextElementSibling?.tagName).toBe("DIV"); // ChartContainer
     }
   });
 

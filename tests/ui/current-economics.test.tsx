@@ -136,7 +136,7 @@ describe("current-economics screen (SPEC-UIUX §4 screen 5)", () => {
 
   it("renders policy flags and a designed none state", () => {
     renderScreen({ ...incomeSplit.current, warnings: ["ACTIVE_SHARE_WARNING"] });
-    expect(screen.getByText("ACTIVE_SHARE_WARNING")).toBeInTheDocument();
+    expect(screen.getByText("Large share of pool — projections less reliable")).toBeInTheDocument();
 
     cleanup();
     renderScreen({ ...incomeSplit.current, warnings: [] });
