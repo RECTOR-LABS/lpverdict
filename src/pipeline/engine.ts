@@ -478,9 +478,16 @@ async function resolveCandidate(
   let selection: Extract<CandidateSelection, { ok: true }> | null = null;
   let mint: string;
   if (input.demo === true) {
-    const walked = await deterministicCandidate(discoveryDeps(cg, rpc, nowUtc));
-    if (!walked.ok) {
-      return { ok: false, response: { class: "typed_failure", failure: failureOf(walked.failure) } };
+    // Same response-ceiling race as the dead-mint fallback below: a deep walk
+    // (multi-hour class at a paced free-tier key) cannot beat the route's 60 s
+    // maxDuration, and the landing hands /run?demo=1 here whenever the
+    // demo-candidate chip is unavailable — the judge would ride the same
+    // unbounded walk straight into the platform kill and a transport error.
+    // The race lands the honest typed failure BEFORE the kill; the losing
+    // walk detaches inside raceDiscoveryWalk and dies with the instance.
+    const walked = await raceDiscoveryWalk(deterministicCandidate(discoveryDeps(cg, rpc, nowUtc)), BURN_PROOF_WALK_CEILING_MS);
+    if (walked === null || !walked.ok) {
+      return { ok: false, response: { class: "typed_failure", failure: failureOf(walked === null ? { code: "DISCOVERY_UNSUPPORTED" } : walked.failure) } };
     }
     selection = walked;
     mint = walked.candidate.position.positionMint;
@@ -719,8 +726,8 @@ function isDeadMintHolderError(error: unknown): boolean {
  */
 export const BURN_PROOF_WALK_CEILING_MS = 40_000;
 
-export async function raceDiscoveryWalk(walked: Promise<CandidateSelection>, ceilingMs: number): Promise<CandidateSelection | null> {
-  const { promise, resolve } = Promise.withResolvers<CandidateSelection | null>();
+export async function raceDiscoveryWalk<T>(walked: Promise<T>, ceilingMs: number): Promise<T | null> {
+  const { promise, resolve } = Promise.withResolvers<T | null>();
   const timer = setTimeout(() => resolve(null), ceilingMs);
   try {
     return await Promise.race([walked, promise]);

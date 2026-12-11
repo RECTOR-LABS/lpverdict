@@ -7,7 +7,7 @@
  */
 
 import { deterministicCandidate } from "@/pipeline/discovery";
-import { discoveryDeps } from "@/pipeline/engine";
+import { discoveryDeps, raceDiscoveryWalk } from "@/pipeline/engine";
 import { demoCandidateTtlMs } from "@/lib/demo-candidate-ttl";
 import { depsForRequest, errorResponse } from "../_handler";
 
@@ -41,6 +41,21 @@ type WalkOutcome =
  * maxDuration, so a stalled/killed walk cannot wedge the slot forever). */
 const WALK_JOIN_CEILING_MS = 30_000;
 
+/** Response ceiling for the leader (and joiners): a deep walk (the multi-hour
+ * class at a paced free-tier key) cannot beat the 60 s maxDuration, so the
+ * route races it and lands the honest typed no-candidate outcome BEFORE the
+ * platform kill — mirroring the verdict route's burn-proof race
+ * (BURN_PROOF_WALK_CEILING_MS). The losing walk detaches with a caught
+ * rejection inside raceDiscoveryWalk and dies with the instance; without this
+ * race the judge's landing gets a transport error instead of the 200 empty
+ * state, and the 60 s kill is exactly the class Vercel's execution-time-limit
+ * email counts. */
+const DEMO_WALK_RESPONSE_CEILING_MS = 45_000;
+
+/** The honest typed no-candidate outcome (§8.1 class ii) — the same code the
+ * engine's own ceiling outcome carries; the FE prints it as the empty state. */
+const TYPED_NO_CANDIDATE = { ok: false, failure: { code: "DISCOVERY_UNSUPPORTED" } };
+
 /** Shared cold/expired walk, keyed like `memo`; dedups concurrent GETs so a landing burst runs one walk, not N (N walks on a rate-limited free tier mostly 503). `token` identifies the slot's owner: only the current slot's walk primes `memo`, and a leader whose walk outlives its slot never re-primes. */
 let inflight: {
   scenario: string;
@@ -65,7 +80,15 @@ export async function GET(request: Request): Promise<Response> {
   let token: object | null = null;
   try {
     if (shared !== null) {
-      return Response.json((await shared.walked).payload);
+      // The joiner mirrors the shared walk, raced on its own remaining
+      // response budget (never past the route's maxDuration) — a deep shared
+      // walk lands the typed no-candidate outcome for the joiner too, not a
+      // transport error.
+      const sharedOutcome = await raceDiscoveryWalk(
+        shared.walked,
+        Math.max(1, DEMO_WALK_RESPONSE_CEILING_MS - (Date.now() - shared.startedAt)),
+      );
+      return Response.json(sharedOutcome === null ? TYPED_NO_CANDIDATE : sharedOutcome.payload);
     }
     // A replaced slot's walk may settle long after everyone stopped
     // awaiting it (stalled upstream, maxDuration kill); detach its rejection
@@ -121,7 +144,14 @@ export async function GET(request: Request): Promise<Response> {
     );
     token = {};
     inflight = { scenario, walked, startedAt: Date.now(), token };
-    const outcome = await walked;
+    // Race the walk against the response ceiling: a deep walk loses, the
+    // honest typed outcome lands before the 60 s platform kill, and the
+    // losing walk detaches (raceDiscoveryWalk catches its rejection) to die
+    // with the instance — never an unhandled rejection, never a wedge.
+    const outcome = await raceDiscoveryWalk(walked, DEMO_WALK_RESPONSE_CEILING_MS);
+    if (outcome === null) {
+      return Response.json(TYPED_NO_CANDIDATE);
+    }
     // Prime only while this walk still owns the slot: a walk abandoned past
     // the join ceiling (or a leader whose invocation is dying) must not
     // overwrite a memo a newer walk already primed.
