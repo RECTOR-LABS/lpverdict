@@ -8,6 +8,8 @@ LPVerdict starts from a position an LP already holds — one Orca Whirlpool fixe
 
 An unfavorable or uncertain result is reported as computed. WAIT is always evaluated; it is never forced as the answer, and a data-coverage failure produces a typed failure or `UNCERTAIN` — never a recommendation, never WAIT.
 
+**Live:** <https://lpverdict.rectorspace.com> · **Demo video (179s):** <https://1ojcg23jkfuhvqnp.public.blob.vercel-storage.com/demo/lpverdict-demo.mp4> · **Typed-failure legend:** <https://lpverdict.rectorspace.com/legend>
+
 ## Screenshots
 
 1280×800 captures of the production build running the deterministic fixture world (`LPVERDICT_FIXTURE_DIR`); every number on screen is a receipt field a replay can reproduce:
@@ -21,9 +23,9 @@ An unfavorable or uncertain result is reported as computed. WAIT is always evalu
 
 Light theme (WCAG AA both modes): [landing-light-1280x800.png](docs/design/shots/landing-light-1280x800.png).
 
-## Status: built and verified
+## Status: submitted — judging through 15 December 2026
 
-The implementation is complete: the verdict pipeline (discovery, snapshot, economics, arms, verdict), canonical-hash receipts with server-side replay re-derivation, the one-inspection simulation, evidence pages, designed typed-failure screens, the brand set, and the independent Orca SDK comparison harness (§10.2, CI-checked). `pnpm test`, `pnpm lint`, `pnpm typecheck` and `pnpm build` are green, and Playwright end-to-end plus WCAG AA sweeps run against the fixture-mode production build. Freshness statement, carried verbatim: all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered.
+LPVerdict was submitted to the Superteam Earn × CoinGecko **Long Tail — Trading & Financial Markets** track on 11 December 2026; judging runs through 15 December 2026, 23:59 UTC (winners 22 December). The implementation is complete and verified: the verdict pipeline (discovery, snapshot, economics, arms, verdict), canonical-hash receipts with server-side replay re-derivation, the one-inspection simulation, evidence pages, designed typed-failure screens, the brand set, and the independent Orca SDK comparison harness (§10.2, CI-checked). `pnpm test`, `pnpm lint`, `pnpm typecheck` and `pnpm build` are green, and Playwright end-to-end plus WCAG AA sweeps run against the fixture-mode production build. Commit `2e8c23b` race-hardens the demo-candidate path against the 60-second serverless ceiling: a losing discovery walk returns an honest `DISCOVERY_UNSUPPORTED` 200 before the kill, so the hosted demo stays visitor-safe. Freshness statement, carried verbatim: all LPVerdict code, documentation and demo assets are produced on or after 1 December 2026; no existing project is being entered.
 
 | Document | Contents |
 |---|---|
@@ -38,7 +40,7 @@ Model identity: `lpverdict-orca-clmm-v1`.
 
 ## Tech stack and design language
 
-**Stack (planned):** Next.js 15 (App Router, TypeScript strict) · shadcn/ui `new-york-v4` over Radix UI primitives · Tailwind CSS v4 with CSS-first `@theme inline` OKLCH semantic tokens and class dark mode · Recharts via the shadcn chart module · Tremor Raw dashboard components · zod shared BE↔FE schemas. Full contract: [`docs/SPEC-FE.md`](docs/SPEC-FE.md) §1; stack decision record: [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-12.
+**Stack:** Next.js 15 (App Router, TypeScript strict) · shadcn/ui `new-york-v4` over Radix UI primitives · Tailwind CSS v4 with CSS-first `@theme inline` OKLCH semantic tokens and class dark mode · Recharts via the shadcn chart module · Tremor Raw dashboard components · zod shared BE↔FE schemas. Full contract: [`docs/SPEC-FE.md`](docs/SPEC-FE.md) §1; stack decision record: [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-12.
 
 **Design language:** dark-first pure-black trading-terminal register with data-dense dashboard grammar — tabular numerals everywhere, delta badges, per-arm small multiples sharing one chart config, Tracker coverage strips, and designed visual states for every typed failure (SPEC-UIUX §1a). Adopted from verified studies of **Tremor Raw** (Apache-2.0, components copied with attribution headers), **shadcn/ui** (MIT), **dub** (AGPL-3.0 — token values and patterns only, no source copied), and **cal.com** (MIT-era patterns, re-implemented).
 
@@ -52,21 +54,9 @@ The Trading track's official idea #2 is an **LP position planner**: "For Raydium
 
 Position NFT in → audited action verdict + receipt hash out. That is the whole product.
 
-## Hackathon context and key dates
+## Hackathon context
 
-LPVerdict targets the Superteam Earn × CoinGecko **[Long Tail: Trading & Financial Markets](https://superteam.fun/earn/listing/long-tail-trading-and-financial-markets-with-coingecko-data)** track.
-
-| Date (2026, UTC) | Event |
-|---|---|
-| 1 December | Hackathon build window opens; all LPVerdict work is new |
-| 12 December, 23:59 | CoinGecko Analyst access form closes |
-| 15 December, 23:59 | **Submission deadline** |
-| 22 December | Winners announced |
-| 31 December | CoinGecko Analyst access ends |
-
-Prize pool $27.31k total: $3,000 / $2,000 / $1,250 USDC for 1st–3rd plus one-year CoinGecko API Lite plans; 4th–5th receive Analyst plans only. The Trading field had ~49 recorded submissions as of 4 December; entries are not public until after the deadline.
-
-One project, one track: LPVerdict is submitted to Trading & Financial Markets only.
+LPVerdict targets the Superteam Earn × CoinGecko **[Long Tail: Trading & Financial Markets](https://superteam.fun/earn/listing/long-tail-trading-and-financial-markets-with-coingecko-data)** track. One project, one track: LPVerdict is submitted to Trading & Financial Markets only — submitted 11 December 2026; judging closes 15 December 2026, 23:59 UTC; winners 22 December.
 
 ## Submission checklist (mapped to the track's stated requirements)
 
@@ -77,9 +67,9 @@ One project, one track: LPVerdict is submitted to Trading & Financial Markets on
 | Meaningful Solana usage | Mainnet-beta program-state verification, official-SDK decode and instruction construction, slot-bound `simulateTransaction` inspection. Full map below. |
 | Link to a live app or demo | **https://lpverdict.rectorspace.com** — production deploy on Vercel Pro (LABS-1), custom domain via Cloudflare DNS on rectorspace.com at deployment time; the demo position mint is printed on the landing screen. |
 | Brand assets (demo-blocking deliverable) | Logo (SVG wordmark + mark), favicon set, og-image — built at implementation phase before demo recording; normative spec: [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) §1b Brand assets; decision: [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-13. |
-| Public GitHub repository | This repository, with specs and (post-approval) implementation. |
+| Public GitHub repository | This repository, with specs and implementation. |
 | Demo video up to 3 minutes | ✅ **[Watch the demo (179s)](https://1ojcg23jkfuhvqnp.public.blob.vercel-storage.com/demo/lpverdict-demo.mp4)** — preregistered storyboard in [`docs/SPEC-UIUX.md`](docs/SPEC-UIUX.md) §Demo storyboard; WAIT is evaluated, whatever verdict actually appears is shown. This take's verdict: **UNCERTAIN** — shown and narrated honestly. |
-| README with setup, `.env.example`, "How CoinGecko API is used", "How Solana is used", 2–4 screenshots/GIFs | This document (setup at implementation time); screenshots/GIFs are produced with the working app and placed here. |
+| README with setup, `.env.example`, "How CoinGecko API is used", "How Solana is used", 2–4 screenshots/GIFs | This document; screenshots above are produced with the production build. |
 | CoinGecko attribution wherever its data is shown | Mandatory attribution component rendered beside every CoinGecko-derived dataset and in the receipt; see Attribution below. |
 | No leaked API keys or fabricated results | `.env.example` carries names only; both secrets are server-side only; known-answer math and independent SDK comparison replace any fabricated claim. |
 | Not a Builder Kit reskin, mock-up only, cross-track duplicate, or ticker-as-integration | See "Not a planner, not a screener" above; onchain data is verified protocol state, not a price ticker. |
@@ -101,7 +91,7 @@ All CoinGecko calls are server-side REST against the onchain (GeckoTerminal) API
 
 **Explicitly not used:** `/pools/{pool}/liquidity_events` — it does not support Orca pools, so no historical active-liquidity share is ever inferred from it. Current Orca liquidity share is measured from protocol state; historical share is out of scope rather than approximated.
 
-On API access terms: webhooks are not part of hackathon access, and they are not needed. WebSocket *is* included in the Analyst key; the design still uses REST polling deliberately, because the verdict is a batch-computed, hash-linked artifact over a seven-day horizon with measured freshness caps — a live feed would only tempt the UI to repaint numbers the hash has already frozen. Rationale in [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-3.
+On API access terms: webhooks are not part of hackathon access, and they are not needed. WebSocket *is* included in the Analyst key; the design still uses REST polling deliberately — the verdict is a batch-computed, hash-linked artifact over a seven-day horizon with measured freshness caps, and a live feed would only tempt the UI to repaint numbers the hash has already frozen. Rationale in [`docs/DESIGN-ADR.md`](docs/DESIGN-ADR.md) ADR-3.
 
 ## How Solana is used
 
@@ -164,29 +154,15 @@ Stated up front, because they are design decisions rather than gaps:
 
 **Local run:**
 
-1. Clone the repository and install dependencies with the pinned package manager:
-
-   ```bash
-   pnpm install --frozen-lockfile
-   ```
+1. Clone the repository and install dependencies with the pinned package manager: `pnpm install --frozen-lockfile`.
 
 2. Copy `.env.example` to `.env` and fill `COINGECKO_API_KEY` (a CoinGecko key) and `SOLANA_RPC_URL` (a mainnet-beta HTTPS RPC endpoint whose origin is listed in `SOLANA_RPC_ALLOWLIST`). Both stay server-side; neither is ever committed. `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` point storage at Turso; unset them (or set `LOCAL_LIBSQL_FILE`) to run on a local file database.
 
-3. Apply the storage migrations to whatever store the env resolves (local file or Turso):
-
-   ```bash
-   npx tsx scripts/storage/migrate.ts
-   ```
+3. Apply the storage migrations to whatever store the env resolves (local file or Turso): `npx tsx scripts/storage/migrate.ts`.
 
    The server never migrates on boot; an unmigrated store fails the first verdict run.
 
-4. Run the development server and open the app:
-
-   ```bash
-   pnpm dev
-   ```
-
-   Paste a position NFT mint or click the deterministic demo candidate.
+4. Run the development server (`pnpm dev`) and open the app. Paste a position NFT mint or click the deterministic demo candidate.
 
 5. Run the verification suites:
 
@@ -203,4 +179,5 @@ Stated up front, because they are design decisions rather than gaps:
 ## Documentation index
 
 - Implementation plan: [`docs/plans/2026-12-04-lpverdict-implementation-plan.md`](docs/plans/2026-12-04-lpverdict-implementation-plan.md)
+- Reader-first plan: [`docs/plans/2026-12-09-lpverdict-reader-first-plan.md`](docs/plans/2026-12-09-lpverdict-reader-first-plan.md)
 - Demo video shot list (≤3:00 storyboard script): [`docs/demo/shot-list.md`](docs/demo/shot-list.md)
