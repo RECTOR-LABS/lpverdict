@@ -17,6 +17,14 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const CSP_HEADER = "Content-Security-Policy";
 
+/** Parked gate: every /api/* request is answered 410 before any route
+ *  handler (or provider/KV/store call) runs. Hard-coded on for the
+ *  hackathon wind-down; `API_PARKED=0` re-enables APIs. Unset = parked. */
+const PARKED_BODY = JSON.stringify({
+  status: "parked",
+  reason: "project parked — hackathon wind-down 2026-12-25",
+});
+
 /** Web-Crypto nonce: 16 random bytes, base64 — a valid CSP nonce-source. */
 function makeNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -44,6 +52,16 @@ export function middleware(request: NextRequest): NextResponse {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(CSP_HEADER, policy);
+
+  // Gate parked API routes before any handler runs. Page routes and
+  // static assets fall through to the normal CSP pass-through below.
+  if (request.nextUrl.pathname.startsWith("/api/") && process.env.API_PARKED !== "0") {
+    const response = new NextResponse(PARKED_BODY, {
+      status: 410,
+      headers: { "Content-Type": "application/json", [CSP_HEADER]: policy },
+    });
+    return response;
+  }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set(CSP_HEADER, policy);
